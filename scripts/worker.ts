@@ -4,6 +4,7 @@ import { and, asc, eq, inArray, isNull, lt, lte, sql } from "drizzle-orm";
 import { contacts, db, inspections, items, licenses, models, outbox, pool, projects, reservations, settings, webhookQueue, webhooks } from "../src/db";
 import { checkAllFirmware, firmwareView } from "../src/lib/firmware";
 import { addDays, dLong, today } from "../src/lib/format";
+import { withdrawOffers } from "../src/lib/offer-status";
 import { logChange, queueMail } from "../src/lib/log";
 import { mailReady, sendMail } from "../src/lib/mailer";
 import { assertPublicUrl } from "../src/lib/net";
@@ -27,7 +28,8 @@ async function hooks() {
 /** Vormerkungen aus dem Shop laufen nach der eingestellten Zeit ab, die Geräte werden wieder frei. */
 export async function expireHolds() {
   for (const p of await db.select().from(projects).where(and(eq(projects.status, "anfrage"), lt(projects.holdUntil, new Date())))) await db.transaction(async (tx) => {
-    const [x] = await tx.update(projects).set({ status: "abgesagt", holdUntil: null }).where(and(eq(projects.id, p.id), eq(projects.status, "anfrage"))).returning(); if (!x) return;
+    const [x] = await tx.update(projects).set({ status: "abgesagt", holdUntil: null }).where(and(eq(projects.id, p.id), eq(projects.status, "anfrage"), lt(projects.holdUntil, new Date()))).returning(); if (!x) return;
+    await withdrawOffers(tx, p.id);
     await tx.delete(reservations).where(and(eq(reservations.projectId, p.id), inArray(reservations.state, ["angefragt", "reserviert"]))); await logChange(tx, null, "projekt", p.id, "vormerkung abgelaufen"); const s = await loadSettings(tx); await queueMail(tx, s.email, `Vormerkung abgelaufen: ${p.name}`, `Die Geräte für „${p.name}“ sind wieder frei, weil niemand rechtzeitig geantwortet hat.\n\n${baseUrl(s)}/projekte/${p.id}`); say("Vormerkung abgelaufen:", p.number);
   });
 }

@@ -6,55 +6,83 @@ import { saveHandover } from "@/actions/projects";
 import { reportDamage } from "@/actions/care";
 import type { ScanMode, ScanResult } from "@/lib/availability";
 import { normNumber, parseScan, type ReservationState, type Status } from "@/lib/domain";
+import { applyScan, GOAL, RANK, replayScans, scanBatches, type Job, type Progress } from "@/lib/scan-queue";
 import { plural } from "@/lib/format";
 import { Camera } from "./camera";
 import { Form, SignaturePad, useToast } from "./client";
 import { Bar, Check, In, Led, Mark, Pic, Tape } from "./ui";
 
-export type ScanRow = { id: string; itemId: string; number: string; code: string; serial: string | null; rfid: string | null; caseId: string | null; name: string; category: string; image: string | null; qty: number; returned: number; state: ReservationState; place: string; blocked: string | null; bulk: boolean };
-type Job = { eventId: string; code: string; mode: ScanMode; at: string; returned?: number };
-const RANK: Record<ReservationState, number> = { angefragt: 0, reserviert: 0, gepackt: 1, draussen: 2, zurueck: 3 };
-const GOAL: Record<ScanMode, ReservationState> = { packen: "gepackt", ausgabe: "draussen", rueckgabe: "zurueck" };
+export type ScanRow = { id: string; lineId: string; itemId: string; number: string; code: string; serial: string | null; rfid: string | null; caseId: string | null; name: string; category: string; image: string | null; qty: number; returned: number; state: ReservationState; place: string; blocked: string | null; bulk: boolean };
 const uuid = () => crypto.randomUUID?.() ?? "10000000-1000-4000-8000-100000000000".replace(/[018]/g, (c) => (+c ^ (crypto.getRandomValues(new Uint8Array(1))[0] & (15 >> (+c / 4)))).toString(16));
 
-export function ScanBoard({ project, rows, mode, sound: soundOn, moments, canCare }: { project: { id: string; name: string; when: string }; rows: ScanRow[]; mode: ScanMode; sound: boolean; moments: boolean; canCare: boolean }) {
-  const [state, setState] = useState<Record<string, { state: ReservationState; returned: number }>>({}), [queue, setQueue] = useState<Job[]>([]), [net, setNet] = useState(true), [last, setLast] = useState<string | null>(null), [cam, setCam] = useState(false), [count, setCount] = useState<number | null>(null), [cheer, setCheer] = useState(false), [ask, setAsk] = useState<ScanRow | null>(null), [damage, setDamage] = useState(false), [sound, setSound] = useState(soundOn);
+export function ScanBoard({ project, rows, mode, sound: soundOn, moments, canCare }: { project: { id: string; missing: number; live: boolean; name: string; when: string }; rows: ScanRow[]; mode: ScanMode; sound: boolean; moments: boolean; canCare: boolean }) {
+  const [confirmed, setConfirmed] = useState(project.live);
+  const [state, setState] = useState<Progress>({}), [queue, setQueue] = useState<Job[]>([]), [net, setNet] = useState(true), [last, setLast] = useState<string | null>(null), [cam, setCam] = useState(false), [count, setCount] = useState<number | null>(null), [cheer, setCheer] = useState(false), [ask, setAsk] = useState<ScanRow | null>(null), [damage, setDamage] = useState(false), [sound, setSound] = useState(soundOn);
   const say = useToast(), router = useRouter(), input = useRef<HTMLInputElement>(null), key = `standby-scan-${project.id}`, flushing = useRef(false), audio = useRef<AudioContext | null>(null);
   const list = useMemo(() => rows.map((r) => { const o = state[r.id]; return o && RANK[o.state] >= RANK[r.state] ? { ...r, ...o } : r; }), [rows, state]);
   const isDone = useCallback((r: ScanRow) => (mode === "rueckgabe" ? r.state === "zurueck" : RANK[r.state] >= RANK[GOAL[mode]]), [mode]);
-  const shown = mode === "rueckgabe" ? list.filter((r) => RANK[r.state] >= 2) : list, total = shown.reduce((n, r) => n + r.qty, 0), done = shown.reduce((n, r) => n + (isDone(r) ? r.qty : mode === "rueckgabe" ? r.returned : 0), 0), complete = total > 0 && done === total, next = shown.find((r) => !isDone(r) && !r.blocked);
+  const shown = mode === "rueckgabe" ? list.filter((r) => RANK[r.state] >= 2) : list, missing = mode === "rueckgabe" ? 0 : project.missing, total = missing + shown.reduce((n, r) => n + r.qty, 0), done = shown.reduce((n, r) => n + (isDone(r) ? r.qty : mode === "rueckgabe" ? r.returned : 0), 0), complete = total > 0 && done === total && (mode !== "ausgabe" || confirmed), next = shown.find((r) => !isDone(r) && !r.blocked);
   const beep = (f: number, ms = 90) => { if (!sound) return; try { const a = (audio.current ??= new AudioContext()), o = a.createOscillator(), g = a.createGain(); o.frequency.value = f; g.gain.setValueAtTime(0.08, a.currentTime); g.gain.exponentialRampToValueAtTime(0.001, a.currentTime + ms / 1000); o.connect(g).connect(a.destination); o.start(); o.stop(a.currentTime + ms / 1000); } catch { /* ohne Ton weiter */ } };
 
   const store = useCallback((q: Job[]) => { setQueue(q); try { if (q.length) localStorage.setItem(key, JSON.stringify(q)); else localStorage.removeItem(key); } catch { /* Speicher gesperrt */ } }, [key]);
   const read = useCallback((): Job[] => { try { return JSON.parse(localStorage.getItem(key) ?? "[]"); } catch { return []; } }, [key]);
+  useEffect(() => {
+    setConfirmed(project.live);
+    const pending = read();
+    if (pending.length) setState(replayScans(rows, pending));
+  }, [project.live, rows, read]);
   const send = useCallback(async (jobs: Job[]) => { const r = await fetch("/api/scan", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ projectId: project.id, scans: jobs }) }); if (r.status === 401 || r.status === 403 || r.status === 400) { const e = (await r.json()) as { fehler: string }; return { error: e.fehler }; } if (!r.ok) throw new Error("server"); return (await r.json()) as { ergebnisse: (ScanResult & { eventId: string })[] }; }, [project.id]);
   const flush = useCallback(async () => {
     if (flushing.current) return; const jobs = read(); if (!jobs.length) return; flushing.current = true;
-    try { const r = await send(jobs); if ("error" in r) return say(r.error!); const sent = new Set(jobs.map((j) => j.eventId)); store(read().filter((j) => !sent.has(j.eventId))); setNet(true); const bad = r.ergebnisse.filter((e) => !e.ok); say(bad.length ? `${plural(bad.length, "Scan passte", "Scans passten")} nicht: ${bad.map((b) => b.number ?? b.message).join(", ")}` : `${plural(jobs.length, "Scan", "Scans")} abgeglichen.`); setState({}); router.refresh(); } catch { setNet(false); } finally { flushing.current = false; }
+    const bad: string[] = [];
+    let processed = 0;
+    try {
+      for (const batch of scanBatches(jobs)) {
+        const r = await send(batch);
+        if ("error" in r) return say(r.error!);
+        const sent = new Set(r.ergebnisse.map((e) => e.eventId));
+        store(read().filter((j) => !sent.has(j.eventId)));
+        processed += sent.size;
+        for (const e of r.ergebnisse) if (!e.ok) bad.push(e.number ?? e.message);
+        setNet(true);
+      }
+      if (!bad.length) say(`${plural(processed, "Scan", "Scans")} abgeglichen.`);
+    } catch { setNet(false); }
+    finally {
+      flushing.current = false;
+      if (bad.length) say(`${plural(bad.length, "Scan passte", "Scans passten")} nicht: ${bad.join(", ")}`);
+      if (processed && !read().length) { setState({}); router.refresh(); }
+    }
   }, [read, send, store, say, router]);
-  useEffect(() => { const q = read(); setQueue(q); setNet(navigator.onLine); if (q.length) { setState(() => { const s: Record<string, { state: ReservationState; returned: number }> = {}; for (const j of q) for (const r of rows.filter((r) => r.code === j.code || r.number === j.code)) s[r.id] = { state: GOAL[j.mode], returned: j.returned ?? r.qty }; return s; }); void flush(); } const on = () => { setNet(true); void flush(); }, off = () => setNet(false); addEventListener("online", on); addEventListener("offline", off); const t = setInterval(() => { if (navigator.onLine && read().length) void flush(); }, 20000); return () => { removeEventListener("online", on); removeEventListener("offline", off); clearInterval(t); }; }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { const q = read(); setQueue(q); setNet(navigator.onLine); if (q.length) void flush(); const on = () => { setNet(true); void flush(); }, off = () => setNet(false); addEventListener("online", on); addEventListener("offline", off); const t = setInterval(() => { if (navigator.onLine && read().length) void flush(); }, 20000); return () => { removeEventListener("online", on); removeEventListener("offline", off); clearInterval(t); }; }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Der Go-Live-Moment: kurzer Countdown nach dem letzten Teil, rein visuell und ohne Wartezeit für die Buchung.
   const was = useRef(complete);
-  useEffect(() => { if (complete && !was.current && mode === "ausgabe") { if (moments) setCount(3); else setCheer(true); } else if (complete && !was.current) say(mode === "packen" ? "All systems ready." : "That’s a wrap!"); was.current = complete; }, [complete, mode, moments, say]);
+  useEffect(() => { if (!complete) { setCount(null); setCheer(false); } else if (!was.current && mode === "ausgabe") { if (moments) setCount(3); else setCheer(true); } else if (complete && !was.current) say(mode === "packen" ? "All systems ready." : "That’s a wrap!"); was.current = complete; }, [complete, mode, moments, say]);
   useEffect(() => { if (count == null) return; beep(count ? 440 : 880, count ? 90 : 320); const t = setTimeout(() => { if (count > 1) setCount(count - 1); else { setCount(null); setCheer(true); beep(880, 320); } }, 380); return () => clearTimeout(t); }, [count]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function book(raw: string, returned?: number) {
     const k = parseScan(raw), n = normNumber(k); if (!k) return; const self = list.filter((r) => r.code === k || normNumber(r.number) === n || r.serial?.toUpperCase() === k || r.rfid === k), hits = [...self, ...list.filter((r) => self.some((s) => s.itemId === r.caseId))];
-    const one = self[0]; if (one?.blocked && mode !== "rueckgabe") { beep(180, 200); return say(`${one.name} ist im SERVICE und bis zur Freigabe gesperrt.`); }
+    const one = self[0], blocked = hits.find((r) => r.blocked);
+    if (blocked && mode !== "rueckgabe") { beep(180, 200); return say(`${blocked.number} ist gesperrt. ${blocked.blocked}`); }
     if (mode === "rueckgabe" && one?.bulk && returned == null && one.qty > 1 && one.state === "draussen") { setAsk(one); return; }
     if (self.length && hits.every(isDone)) return say(`${one.number} ist schon gebucht.`); setAsk(null);
-    const job: Job = { eventId: uuid(), code: k, mode, at: new Date().toISOString(), returned }, before = state;
-    if (hits.length) { setState((s) => { const o = { ...s }; for (const r of hits) if (!isDone(r) && (mode !== "rueckgabe" || r.state === "draussen")) { const back = returned != null && r.id === one.id ? Math.min(r.qty, r.returned + returned) : r.qty; o[r.id] = { state: mode === "rueckgabe" && back < r.qty ? "draussen" : GOAL[mode], returned: mode === "rueckgabe" ? back : 0 }; } return o; }); setLast(hits[0].id); beep(660); }
+    const job: Job = { eventId: uuid(), code: k, mode, at: new Date().toISOString(), returned, returnedTotal: returned == null ? undefined : one.returned + returned }, before = state;
+    if (hits.length) {
+      setState((s) => { const next = { ...s }; applyScan(next, hits, job); return next; });
+      setLast(hits[0].id); beep(660);
+      if (read().length) { store([...read(), { ...job, code: one.code }]); void flush(); return; }
+    }
     try {
       const r = await send([job]); setNet(true); if ("error" in r) { setState(before); return say(r.error!); } const e = r.ergebnisse[0];
-      if (!e.ok) { setState(before); beep(180, 200); return say(e.message); } if (!hits.length || e.swapped) { say(e.swapped ? `${e.number} ersetzt ${e.swapped}.` : e.message); setState({}); router.refresh(); } if (read().length) void flush();
+      if (!e.ok) { setState(before); beep(180, 200); return say(e.message); } if (e.project === "live") setConfirmed(true);
+      if (!hits.length || e.swapped || !e.project || (mode === "ausgabe" && done + hits.reduce((n, h) => n + (isDone(h) ? 0 : h.qty), 0) >= total && e.project !== "live")) { say(e.swapped ? `${e.number} ersetzt ${e.swapped}.` : e.message); setState({}); router.refresh(); } if (read().length) void flush();
     } catch { setNet(false); if (!hits.length) return say("Ohne Netz geht nur, was auf der Liste steht."); store([...read(), { ...job, code: one.code }]); }
   }
   const submit = (e: React.FormEvent) => { e.preventDefault(); const v = input.current!.value; input.current!.value = ""; void book(v); };
   const led = (r: ScanRow): Status => (r.blocked && mode !== "rueckgabe" ? "SERVICE" : mode === "ausgabe" ? (isDone(r) ? "LIVE" : "STANDBY") : mode === "packen" ? (r.state === "draussen" ? "LIVE" : isDone(r) ? "READY" : "ON CUE") : r.state === "zurueck" ? "WRAP" : "LIVE");
   const live = mode === "ausgabe" && complete && count == null, title = count != null ? String(count) : mode === "ausgabe" ? (live ? "LIVE" : "STANDBY") : mode === "packen" ? (complete ? "READY" : "ON CUE") : complete ? "WRAP" : "LIVE", rest = total - done;
-  const hint = count != null ? "Alles gescannt. Gleich geht es los." : !shown.length ? (mode === "rueckgabe" ? "Von dieser Produktion ist nichts draußen." : "Die Packliste ist noch leer.") : live ? `Alle ${total} Teile sind draußen. Gute Show!` : complete ? (mode === "packen" ? "Alles gepackt und abholbereit." : "Alles zurück. Die Prüfung wartet unter Care.") : done === 0 ? "Scanne das erste Gerät." : `Noch ${plural(rest, "Teil", "Teile")} bis ${mode === "ausgabe" ? "LIVE" : mode === "packen" ? "READY" : "WRAP"}`;
+  const hint = missing ? `${plural(missing, "Teil fehlt", "Teile fehlen")} in der Reservierung. Prüfe die Packliste.` : mode === "ausgabe" && total > 0 && done === total && !confirmed ? "Alle erfassten Teile gescannt. LIVE erst nach Bestätigung durch den Server." : count != null ? "Alles gescannt. Gleich geht es los." : !shown.length ? (mode === "rueckgabe" ? "Von dieser Produktion ist nichts draußen." : "Die Packliste ist noch leer.") : live ? `Alle ${total} Teile sind draußen. Gute Show!` : complete ? (mode === "packen" ? "Alles gepackt und abholbereit." : "Alles zurück. Die Prüfung wartet unter Care.") : done === 0 ? "Scanne das erste Gerät." : `Noch ${plural(rest, "Teil", "Teile")} bis ${mode === "ausgabe" ? "LIVE" : mode === "packen" ? "READY" : "WRAP"}`;
   return (
     <div className="split" style={{ "--w": "430px" } as React.CSSProperties}>
       <div className="flex flex-col gap-2 min-w-0 max-lg:order-2">{shown.map((r) => { const s = led(r), d = isDone(r); return (

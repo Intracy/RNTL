@@ -3,9 +3,10 @@ import { z } from "zod";
 import { crew, db } from "@/db";
 import { json, route } from "@/lib/api";
 import { scan } from "@/lib/availability";
+import { SCAN_BATCH_LIMIT } from "@/lib/scan-queue";
 import { can, need } from "@/lib/session";
 
-const body = z.object({ projectId: z.uuid(), scans: z.array(z.object({ eventId: z.uuid(), code: z.string().max(300), mode: z.enum(["packen", "ausgabe", "rueckgabe"]), at: z.iso.datetime(), returned: z.number().int().min(0).optional() })).max(500) });
+const body = z.object({ projectId: z.uuid(), scans: z.array(z.object({ eventId: z.uuid(), code: z.string().max(300), mode: z.enum(["packen", "ausgabe", "rueckgabe"]), at: z.iso.datetime(), returned: z.number().int().min(0).optional() })).max(SCAN_BATCH_LIMIT) });
 /** Gleicht Scans ab, die ohne Netz entstanden sind. Jede Kennung wird nur einmal gebucht. */
 export const POST = route(async (req) => {
   const me = await need("scan"), d = body.safeParse(await req.json().catch(() => null));

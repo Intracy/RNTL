@@ -12,7 +12,7 @@ import { sevdeskReady } from "@/lib/sevdesk";
 import { pageUser } from "@/lib/session";
 import { baseUrl } from "@/lib/settings";
 export const metadata = { title: "Angebot" };
-const ST: Record<string, ["STANDBY" | "ON CUE" | "LIVE" | "OFFLINE", string]> = { entwurf: ["STANDBY", "Entwurf"], gesendet: ["ON CUE", "Beim Kunden"], angenommen: ["LIVE", "Angenommen"], abgelehnt: ["OFFLINE", "Abgelehnt"], ersetzt: ["OFFLINE", "Durch ein neues ersetzt"] };
+const ST: Record<string, ["STANDBY" | "ON CUE" | "LIVE" | "OFFLINE", string]> = { entwurf: ["STANDBY", "Entwurf"], gesendet: ["ON CUE", "Beim Kunden"], angenommen: ["LIVE", "Angenommen"], abgelehnt: ["OFFLINE", "Abgelehnt"], storniert: ["OFFLINE", "Zurückgezogen"], ersetzt: ["OFFLINE", "Durch ein neues ersetzt"] };
 export default async function Angebot({ params }: { params: Promise<{ id: string }> }) {
   await pageUser("angebote"); const { id } = await params, { me, project: p, contact } = await loadProject(id), q = await quote(db, id), s = q.snapshot, rows = await packRows(id), ex = await db.select().from(extras).where(eq(extras.projectId, id)), list = await db.select().from(offers).where(eq(offers.projectId, id)).orderBy(desc(offers.createdAt)), base = baseUrl(q.settings), cats = CATEGORY_NAMES.filter((c) => rows.some((r) => r.model.category === c));
   return <><ProjectHead p={p} c={contact} me={me} tab="angebot" /><div className="split"><div className="flex flex-col gap-5 min-w-0">

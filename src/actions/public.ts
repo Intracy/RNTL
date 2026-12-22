@@ -4,7 +4,8 @@ import { headers } from "next/headers";
 import { and, eq, gt, ilike, inArray } from "drizzle-orm";
 import { contacts, crew, db, foundMessages, items, models, offers, projects } from "@/db";
 import { act, ok, read } from "@/lib/action";
-import { rebook, setLine, syncProject } from "@/lib/availability";
+import { lockOfferProject } from "@/lib/offer-status";
+import { availability, rebook, setLine, syncProject } from "@/lib/availability";
 import { storeSignature } from "@/lib/files";
 import { dLong, today } from "@/lib/format";
 import { emit, logChange, queueMail } from "@/lib/log";
@@ -36,7 +37,11 @@ export const sendRequest = act(async (fd) => {
       const v = z.object({ company: str("Die Firma"), person: str("Dein Name"), email: z.email("Die E-Mail-Adresse ist nicht lesbar."), phone: z.string().max(60) }).parse(d);
       const [old] = await tx.select().from(contacts).where(and(ilike(contacts.email, v.email.replace(/[%_\\]/g, "\\$&")), ilike(contacts.name, v.company.replace(/[%_\\]/g, "\\$&")))); contactId = old?.id ?? (await tx.insert(contacts).values({ type: "firma", name: v.company, person: v.person, email: v.email, phone: v.phone }).returning())[0].id;
     }
-    const [c] = await tx.select().from(contacts).where(eq(contacts.id, contactId)), allowed = await tx.select({ id: models.id }).from(models).where(and(inArray(models.id, cart.map((x) => x.id)), eq(models.shopVisible, true))); if (allowed.length !== new Set(cart.map((x) => x.id)).size) throw new Error("Ein Gerät im Warenkorb wird nicht mehr vermietet. Lade die Seite neu.");
+    const [c] = await tx.select().from(contacts).where(eq(contacts.id, contactId));
+    const modelIds = [...new Set(cart.map((x) => x.id))];
+    const visible = await availability(tx, d.startsOn, d.endsOn, { modelIds, shop: true });
+    const allowed = await tx.select().from(models).where(inArray(models.id, modelIds));
+    if (allowed.length !== modelIds.length || allowed.some((m) => m.kind === "set" ? !m.shopVisible : !visible.has(m.id))) throw new Error("Ein Gerät im Warenkorb wird nicht mehr vermietet. Lade die Seite neu.");
     const [p] = await tx.insert(projects).values({ number: await yearNumber(tx, "P"), name: `Miete ${c.name}`, contactId, startsOn: d.startsOn, endsOn: d.endsOn, purpose: d.purpose, status: "anfrage", source: "shop", holdUntil: new Date(Date.now() + s.holdHours * 36e5) }).returning();
     for (const l of cart) await setLine(tx, p.id, l.id, l.qty, { withParts: undefined });
     const { reservations, projectLines } = await import("@/db"); const want = (await tx.select().from(projectLines).where(eq(projectLines.projectId, p.id))).reduce((n, l) => n + l.qty, 0), got = (await tx.select().from(reservations).where(eq(reservations.projectId, p.id))).reduce((n, r) => n + r.qty, 0); if (got < want) throw new Error("Ein Gerät ist in deinem Zeitraum gerade vergeben worden. Lade die Seite neu und prüfe deinen Warenkorb.");
@@ -48,8 +53,9 @@ async function openOffer(code: string) { const [r] = await db.select({ o: offers
 export const acceptOffer = act(async (fd) => {
   const r = await openOffer(String(fd.get("code"))), name = str("Dein Name").parse(fd.get("name")), s = await loadSettings(); if (fd.get("terms") !== "on") throw new Error("Bitte stimme den Mietbedingungen zu."); if (r.o.status !== "gesendet") throw new Error("Dieses Angebot ist schon beantwortet oder wurde ersetzt."); if (r.o.validUntil < today()) throw new Error("Dieses Angebot ist abgelaufen. Melde dich gern für ein neues.");
   await db.transaction(async (tx) => {
+    const current = await lockOfferProject(tx, r.p.id);
     const f = await storeSignature(tx, String(fd.get("signature") || ""), "angebot", r.o.id), [won] = await tx.update(offers).set({ status: "angenommen", signedAt: new Date(), signedName: name, signatureFileId: f.id }).where(and(eq(offers.id, r.o.id), eq(offers.status, "gesendet"))).returning(); if (!won) throw new Error("Dieses Angebot ist schon beantwortet.");
-    if (r.p.status === "anfrage" || r.p.status === "abgesagt") { await tx.update(projects).set({ status: "geplant", holdUntil: null }).where(eq(projects.id, r.p.id)); const missing = await rebook(tx, r.p.id); if (missing) throw new Error("Ein Teil der Technik ist inzwischen anderweitig vergeben. Melde dich bitte kurz, dann finden wir Ersatz."); await syncProject(tx, r.p.id, null); }
+    if (current.status === "anfrage") { await tx.update(projects).set({ status: "geplant", holdUntil: null }).where(eq(projects.id, r.p.id)); const missing = await rebook(tx, r.p.id); if (missing) throw new Error("Ein Teil der Technik ist inzwischen anderweitig vergeben. Melde dich bitte kurz, dann finden wir Ersatz."); await syncProject(tx, r.p.id, null); }
     await logChange(tx, null, "angebot", r.o.id, "angenommen", { von: name }); await emit(tx, "angebot.angenommen", { angebot: r.o.number, projekt: r.p.number, netto: r.o.snapshot.net / 100 }); await queueMail(tx, s.email, `Angebot ${r.o.number} angenommen`, `${name} hat das Angebot für „${r.p.name}“ angenommen. Die Technik ist fest reserviert.\n\n${baseUrl(s)}/projekte/${r.p.id}`);
   });
   return ok("Angenommen. Vielen Dank!");

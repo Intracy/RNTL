@@ -3,13 +3,14 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import { contacts, crew, db, extras, handovers, items, models, offers, projectLines, projects, reservations, subrentals, tasks, templates, vehicleBookings, type Tx } from "@/db";
 import { act, ok, read } from "@/lib/action";
 import { aiReady, suggestByRules, suggestList } from "@/lib/ai";
-import { availability, findItem, rebook, scan, setLine, syncProject, type ScanMode } from "@/lib/availability";
+import { availability, findItem, issueLoan, rebook, scan, setLine, syncProject, type ScanMode } from "@/lib/availability";
 import { catOrder } from "@/lib/domain";
 import { storeSignature } from "@/lib/files";
 import { addDays, dLong, eur, plural, today } from "@/lib/format";
 import { randomCode, secret } from "@/lib/ids";
 import { diff, emit, logChange, queueMail } from "@/lib/log";
 import { yearNumber } from "@/lib/numbers";
+import { lockOfferProject, withdrawOffers } from "@/lib/offer-status";
 import { quote } from "@/lib/offer";
 import { can, need } from "@/lib/session";
 import { createContact, createInvoiceDraft, invoiceState } from "@/lib/sevdesk";
@@ -60,7 +61,7 @@ export const setProjectStatus = act(async (fd) => {
     const [p] = await tx.select().from(projects).where(eq(projects.id, id)).for("update");
     const rs = await tx.select({ r: reservations, base: items.base }).from(reservations).innerJoin(items, eq(items.id, reservations.itemId)).where(eq(reservations.projectId, id));
     if (to !== "geplant" && rs.some((x) => x.r.state === "draussen")) throw new Error("Es sind noch Geräte draußen. Nimm sie zuerst zurück.");
-    if (to === "abgesagt") { await tx.delete(reservations).where(and(eq(reservations.projectId, id), inArray(reservations.state, ["angefragt", "reserviert", "gepackt"]))); await tx.update(projects).set({ status: to, holdUntil: null }).where(eq(projects.id, id)); }
+    if (to === "abgesagt") { await withdrawOffers(tx, id); await tx.delete(reservations).where(and(eq(reservations.projectId, id), inArray(reservations.state, ["angefragt", "reserviert", "gepackt"]))); await tx.update(projects).set({ status: to, holdUntil: null }).where(eq(projects.id, id)); }
     if (to === "fertig") { if (rs.some((x) => x.base === "wrap")) throw new Error("Einige Geräte sind noch nicht geprüft. Erledige das zuerst unter Care."); await tx.update(projects).set({ status: to }).where(eq(projects.id, id)); }
     let missing = 0;
     if (to === "geplant") { await tx.update(projects).set({ status: to, holdUntil: null }).where(eq(projects.id, id)); missing = await rebook(tx, id); await syncProject(tx, id, me); }
@@ -149,6 +150,7 @@ export const projectDiscount = act(async (fd) => { await need("angebote"); const
 export const createOffer = act(async (fd) => {
   const me = await need("angebote"), d = read(z.object({ projectId: uid, detail: z.enum(["einzeln", "kategorien", "gesamt"]), validUntil: day, intro: txt, flatNet: money }), fd);
   const id = await db.transaction(async (tx) => {
+    await lockOfferProject(tx, d.projectId);
     const q = await quote(tx, d.projectId, d.flatNet); if (!q.snapshot.lines.length && !q.snapshot.extras.length) throw new Error("Die Packliste ist leer. Setze zuerst Technik oder Leistungen darauf.");
     await tx.update(offers).set({ status: "ersetzt" }).where(and(eq(offers.projectId, d.projectId), inArray(offers.status, ["entwurf", "gesendet"])));
     const [o] = await tx.insert(offers).values({ projectId: d.projectId, number: await yearNumber(tx, "A"), code: randomCode(16), detail: d.detail, validUntil: d.validUntil ?? addDays(today(), q.settings.offerDays), intro: d.intro || q.settings.offerIntro, flatNet: d.flatNet, snapshot: q.snapshot }).returning();
@@ -158,7 +160,12 @@ export const createOffer = act(async (fd) => {
 });
 export const sendOffer = act(async (fd) => {
   const me = await need("angebote"), id = uid.parse(fd.get("id")), [r] = await db.select({ o: offers, p: projects, c: contacts }).from(offers).innerJoin(projects, eq(projects.id, offers.projectId)).leftJoin(contacts, eq(contacts.id, projects.contactId)).where(eq(offers.id, id)), s = await loadSettings();
-  await db.update(offers).set({ status: r.o.status === "entwurf" ? "gesendet" : r.o.status, sentAt: new Date() }).where(eq(offers.id, id));
+  await db.transaction(async (tx) => {
+    await lockOfferProject(tx, r.p.id);
+    const [sent] = await tx.update(offers).set({ status: "gesendet", sentAt: new Date() })
+      .where(and(eq(offers.id, id), inArray(offers.status, ["entwurf", "gesendet"]))).returning({ id: offers.id });
+    if (!sent) throw new Error("Dieses Angebot kann nicht mehr gesendet werden.");
+  });
   await logChange(db, me, "angebot", id, "gesendet");
   if (!r.c?.email) return ok("Als gesendet vermerkt. Beim Kunden ist keine E-Mail-Adresse hinterlegt, schicke den Link selbst.");
   await queueMail(db, r.c.email, `Angebot ${r.o.number}: ${r.p.name}`, `Guten Tag${r.c.person ? ` ${r.c.person}` : ""},\n\nhier ist das Angebot für „${r.p.name}“ über ${eur(r.o.snapshot.gross)} inklusive Mehrwertsteuer:\n${baseUrl(s)}/a/${r.o.code}\n\nAuf der Seite kann es direkt angenommen werden. Es gilt bis ${dLong(r.o.validUntil)}.\n\nViele Grüße\n${s.owner || me.name}\n${s.company}`);
@@ -179,10 +186,9 @@ export const quickLoan = act(async (fd) => {
   const me = await need("projekte.bearbeiten"), d = read(z.object({ contactId: optUid, name: txt, code: str("Das Gerät"), qty: int, endsOn: reqDay("Der Rückgabetag") }), fd), hit = await findItem(db, d.code); if (!hit) throw new Error("Dieses Gerät gibt es nicht. Gib die Inventarnummer ein, zum Beispiel K-002.");
   await db.transaction(async (tx: Tx) => {
     let cId = d.contactId; if (!cId) { const [c] = await tx.insert(contacts).values({ name: str("Der Name").parse(d.name), type: "freelancer" }).returning(); cId = c.id; } const [c] = await tx.select().from(contacts).where(eq(contacts.id, cId));
-    const [p] = await tx.insert(projects).values({ number: await yearNumber(tx, "P"), name: `Leihgabe an ${c.name}`, contactId: cId, startsOn: today(), endsOn: d.endsOn, source: "leihgabe", createdBy: me.id }).returning(); await setLine(tx, p.id, hit.model.id, hit.model.kind === "menge" ? d.qty || 1 : 1, { withParts: false });
-    const [r] = await tx.select().from(reservations).where(eq(reservations.projectId, p.id)); if (!r) throw new Error(`${hit.model.name} ist bis dahin nicht frei.`);
-    if (hit.model.kind !== "menge" && r.itemId !== hit.item.id) { const av = (await availability(tx, p.startsOn, p.endsOn, { modelIds: [hit.model.id], projectId: p.id })).get(hit.model.id)?.items.find((i) => i.id === hit.item.id); if (!av?.free) throw new Error(`${hit.item.number} ist bis dahin nicht frei.`); await tx.update(reservations).set({ itemId: hit.item.id }).where(eq(reservations.id, r.id)); }
-    await tx.update(reservations).set({ state: "draussen" }).where(eq(reservations.projectId, p.id)); await syncProject(tx, p.id, me); await logChange(tx, me, "geraet", hit.item.id, "verliehen", { an: c.name, bis: d.endsOn });
+    const [p] = await tx.insert(projects).values({ number: await yearNumber(tx, "P"), name: `Leihgabe an ${c.name}`, contactId: cId, startsOn: today(), endsOn: d.endsOn, source: "leihgabe", createdBy: me.id }).returning();
+    await issueLoan(tx, p, hit, d.qty ?? 1, me);
+    await logChange(tx, me, "geraet", hit.item.id, "verliehen", { an: c.name, bis: d.endsOn });
   });
   return ok("Verliehen. Standby erinnert an die Rückgabe.");
 });
@@ -194,9 +200,13 @@ export const remindLoan = act(async (fd) => {
 export const answerRequest = act(async (fd) => {
   const me = await need("kontakte"), id = uid.parse(fd.get("id")), yes = fd.get("yes") === "true", note = txt.parse(fd.get("note")), s = await loadSettings(), [r] = await db.select({ p: projects, c: contacts }).from(projects).leftJoin(contacts, eq(contacts.id, projects.contactId)).where(eq(projects.id, id));
   if (r.p.status !== "anfrage") throw new Error("Diese Anfrage ist schon beantwortet.");
-  if (!yes) { await db.transaction(async (tx) => { await tx.delete(reservations).where(eq(reservations.projectId, id)); await tx.update(projects).set({ status: "abgesagt", holdUntil: null }).where(eq(projects.id, id)); await logChange(tx, me, "projekt", id, "abgelehnt"); await queueMail(tx, r.c?.email ?? "", `Deine Anfrage: ${r.p.name}`, `Guten Tag${r.c?.person ? ` ${r.c.person}` : ""},\n\nleider klappt es dieses Mal nicht.${note ? `\n\n${note}` : ""}\n\nViele Grüße\n${s.company}`); }); return ok("Abgelehnt. Die Geräte sind wieder frei."); }
+  const lockRequest = async (tx: Tx) => {
+    if ((await lockOfferProject(tx, id)).status !== "anfrage") throw new Error("Diese Anfrage ist schon beantwortet.");
+  };
+  if (!yes) { await db.transaction(async (tx) => { await lockRequest(tx); await withdrawOffers(tx, id); await tx.delete(reservations).where(eq(reservations.projectId, id)); await tx.update(projects).set({ status: "abgesagt", holdUntil: null }).where(eq(projects.id, id)); await logChange(tx, me, "projekt", id, "abgelehnt"); await queueMail(tx, r.c?.email ?? "", `Deine Anfrage: ${r.p.name}`, `Guten Tag${r.c?.person ? ` ${r.c.person}` : ""},\n\nleider klappt es dieses Mal nicht.${note ? `\n\n${note}` : ""}\n\nViele Grüße\n${s.company}`); }); return ok("Abgelehnt. Die Geräte sind wieder frei."); }
   if (!can(me, "angebote")) throw new Error("Zum Annehmen brauchst du das Recht für Angebote.");
   const o = await db.transaction(async (tx) => {
+    await lockRequest(tx);
     const q = await quote(tx, id); await tx.update(projects).set({ holdUntil: new Date(Date.now() + s.offerDays * 864e5) }).where(eq(projects.id, id));
     const [o] = await tx.insert(offers).values({ projectId: id, number: await yearNumber(tx, "A"), code: randomCode(16), validUntil: addDays(today(), s.offerDays), intro: note || s.offerIntro, snapshot: q.snapshot, status: "gesendet", sentAt: new Date() }).returning(); await logChange(tx, me, "projekt", id, "zugesagt", { angebot: o.number });
     await queueMail(tx, r.c?.email ?? "", `Zusage und Angebot ${o.number}`, `Guten Tag${r.c?.person ? ` ${r.c.person}` : ""},\n\ndie gewünschte Technik ist frei. Hier ist das Angebot über ${eur(o.snapshot.gross)} inklusive Mehrwertsteuer, samt Mietbedingungen:\n${baseUrl(s)}/a/${o.code}\n\nMit der Annahme ist alles fest reserviert.\n\nViele Grüße\n${s.company}`); return o;
