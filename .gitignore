@@ -3,10 +3,10 @@ node_modules
 next-env.d.ts
 *.tsbuildinfo
 .env
-data
-dist
+/data
+/dist
 test-results
 playwright-report
 .DS_Store
 public/zxing_reader.wasm
-backup
+/backup
