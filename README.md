@@ -232,7 +232,7 @@ flowchart LR
   W["worker<br/>Mails, Firmware, Erinnerungen"] --> D
   B["backup<br/>jede Nacht, verschlüsselt"] --> D
   B --> F
-  B -.->|holt ab| N["dein NAS"]
+  N["dein NAS"] -.->|holt Kopie ab| B
   A -.-> S["sevdesk, Stripe, KI<br/>freiwillig"]
 ```
 
