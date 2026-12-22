@@ -1,0 +1,30 @@
+/** Erstellt die Bilder für das README aus den Beispieldaten. Vorher: npm run db:demo mit DEMO_PASSWORD, dann die App starten. */
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { chromium, type Page } from "@playwright/test";
+import { eq } from "drizzle-orm";
+import sharp from "sharp";
+import { contacts, db, items, licenses, offers, pool, projects, settings } from "../src/db";
+const BASE = process.env.PUBLIC_URL ?? "http://localhost:3000", OUT = "docs/bilder", PW = process.env.DEMO_PASSWORD!, W = 1440, H = 900;
+mkdirSync(OUT, { recursive: true }); await db.insert(settings).values({ key: "publicUrl", value: "https://stb.example" }).onConflictDoUpdate({ target: settings.key, set: { value: "https://stb.example" } });
+const item = async (n: string) => (await db.select().from(items).where(eq(items.number, n)))[0], proj = async (n: string) => (await db.select().from(projects).where(eq(projects.name, n)))[0].id;
+const k1 = await item("K-001"), c4 = await item("C-04"), pod = await proj("Podcast Winterreihe"), nord = (await db.select().from(contacts).where(eq(contacts.name, "Studio Nord")))[0].id, offer = (await db.select().from(offers).where(eq(offers.projectId, pod)))[0].code, lic = (await db.select().from(licenses))[0].id;
+const b = await chromium.launch(process.env.CHROME ? { executablePath: process.env.CHROME } : {});
+const open = async (w: number, h: number, theme: string, scale: number, mail?: string) => { const c = await b.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: scale, locale: "de-DE", timezoneId: "Europe/Berlin", reducedMotion: "no-preference" }); await c.addCookies([{ name: "thema", value: theme, url: BASE }]); const p = await c.newPage(); if (mail) { await p.goto(`${BASE}/login`); await p.fill("[name=email]", mail); await p.fill("[name=password]", PW); await p.click("button:has-text('Anmelden')"); await p.waitForURL((u) => !u.pathname.startsWith("/login")); } return p; };
+const round = async (png: Buffer, r: number) => { const { width: w = 0, height: h = 0 } = await sharp(png).metadata(); return sharp(png).composite([{ input: Buffer.from(`<svg width="${w}" height="${h}"><rect width="${w}" height="${h}" rx="${r}"/></svg>`), blend: "dest-in" }]).png().toBuffer(); };
+const shot = async (p: Page, path: string, name: string) => { await p.goto(BASE + path, { waitUntil: "networkidle" }); await p.addStyleTag({ content: "*{caret-color:transparent!important}" }); await sharp(await round(await p.screenshot(), 26)).webp({ quality: 88 }).toFile(`${OUT}/${name}.webp`); console.log(name); };
+const pages: [string, string][] = [["/", "control"], [`/inventar?g=${k1.id}`, "inventar"], [`/inventar?g=${k1.id}&reiter=wert`, "wert"], [`/projekte/${pod}`, "packliste"], [`/projekte/${pod}/angebot`, "angebot"], [`/projekte/${pod}/team`, "team"], ["/live", "live"], ["/care", "care"], [`/connect?k=${nord}`, "connect"], ["/insights", "insights"], ["/crew", "crew"], ["/einstellungen/benutzer", "benutzer"], ["/inventar/etiketten?alle=1", "etiketten"], [`/inventar/case/${c4.id}`, "case"], [`/inventar/lizenzen?l=${lic}`, "lizenzen"]];
+const p = await open(W, H, "dunkel", 1.5, "admin@beispiel.example"); for (const [u, n] of pages) await shot(p, u, n);
+const pub = await open(W, H, "dunkel", 1.5); await shot(pub, "/login", "anmelden"); await shot(pub, `/a/${offer}`, "angebot-kunde"); await shot(pub, "/shop", "shop");
+const l = await open(W, H, "hell", 1.5, "dispo@beispiel.example"); await shot(l, "/", "control-hell"); await shot(l, "/inventar", "inventar-hell");
+/* Vier Handys nebeneinander */
+const m = await open(390, 844, "dunkel", 2, "lager@beispiel.example"), phones: Buffer[] = []; for (const u of [`/g/${k1.code}`, `/scan/${pod}?modus=packen`, "/inventar", "/care"]) { await m.goto(BASE + u, { waitUntil: "networkidle" }); phones.push(await round(await m.screenshot(), 72)); }
+const frame = Buffer.from(`<svg width="820" height="1728"><rect x="3" y="3" width="814" height="1722" rx="92" fill="#0e0e0f" stroke="#5a5a5d" stroke-width="5"/></svg>`);
+await sharp({ create: { width: 820 * 4 + 60 * 3, height: 1728, channels: 4, background: "#0000" } }).composite(phones.flatMap((f, i) => [{ input: frame, left: i * 880, top: 0 }, { input: f, left: i * 880 + 20, top: 20 }])).webp({ quality: 86 }).toBuffer().then((f) => sharp(f).resize({ width: 1720 }).webp({ quality: 88 }).toFile(`${OUT}/handy.webp`));
+/* Go-Live als bewegtes Bild. Bucht die Beispielproduktion wirklich aus, deshalb ganz zum Schluss. */
+const T = "/tmp/standby-golive"; rmSync(T, { recursive: true, force: true }); mkdirSync(T, { recursive: true }); const g = await open(1200, 760, "dunkel", 1, "admin@beispiel.example"), list: string[] = []; let n = 0; const snap = async (ms: number) => { const f = `${T}/${String(n++).padStart(3, "0")}.png`; writeFileSync(f, await round(await g.screenshot(), 20)); list.push(`file '${f}'\nduration ${ms / 1000}`); };
+await g.goto(`${BASE}/scan/${pod}?modus=ausgabe`, { waitUntil: "networkidle" }); await snap(1300); const rows = await g.locator("button[aria-label*='STANDBY']").count();
+for (let i = 0; i < rows; i++) { await g.locator("button[aria-label$='STANDBY']").first().click(); if (i < rows - 1) { await g.waitForTimeout(260); await snap(i < 2 ? 520 : 300); } }
+const t0 = Date.now(); let seen = ""; while (Date.now() - t0 < 5000) { const now = await g.locator("b[aria-live=assertive]").innerText(); if (now !== seen) { seen = now; await snap(now === "LIVE" ? 200 : 380); } if (now === "LIVE" && Date.now() - t0 > 2500) break; await g.waitForTimeout(30); } await g.waitForTimeout(700); await snap(2600); list.push(`file '${T}/${String(n - 1).padStart(3, "0")}.png'`);
+writeFileSync(`${T}/liste.txt`, list.join("\n")); const r = spawnSync("ffmpeg", ["-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", `${T}/liste.txt`, "-vf", "fps=20,mpdecimate,split[a][b];[a]palettegen=max_colors=160:reserve_transparent=1[p];[b][p]paletteuse=dither=none", "-fps_mode", "vfr", `${OUT}/go-live.gif`], { stdio: "inherit" }); console.log("go-live", r.status);
+await b.close(); await pool.end();

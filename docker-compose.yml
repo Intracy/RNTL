@@ -1,0 +1,68 @@
+# standby. Rental Management. Einstieg: ./setup.sh, danach docker compose up -d
+name: standby
+x-app: &app
+  build: .
+  image: standby:local
+  restart: unless-stopped
+  env_file: .env
+  environment: &env
+    DATABASE_URL: postgres://standby:${POSTGRES_PASSWORD:?Bitte zuerst ./setup.sh ausfuehren}@db:5432/standby
+    PUBLIC_URL: ${PUBLIC_URL:?PUBLIC_URL fehlt in der .env}
+    AUTH_SECRET: ${AUTH_SECRET:?AUTH_SECRET fehlt in der .env}
+  volumes:
+    - files:/data
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+
+services:
+  standby:
+    <<: *app
+    depends_on: { db: { condition: service_healthy } }
+    # Von außen nur über Caddy. Für den Betrieb hinter dem Proxy eines NAS: BIND=0.0.0.0
+    ports: ["${BIND:-127.0.0.1}:${APP_PORT:-3000}:3000"]
+
+  worker:
+    <<: *app
+    command: ["node", "dist/worker.mjs"]
+    depends_on: { standby: { condition: service_healthy } }
+    healthcheck: { disable: true }
+
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: standby
+      POSTGRES_DB: standby
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      TZ: Europe/Berlin
+    volumes: ["db:/var/lib/postgresql/data"]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U standby"], interval: 5s, timeout: 3s, retries: 20 }
+
+  # Sichert täglich Datenbank und Dateien, verschlüsselt mit BACKUP_PASSWORD, in den Ordner ./backup
+  backup:
+    build: docker/backup
+    image: standby-backup:local
+    restart: unless-stopped
+    environment:
+      PGHOST: db
+      PGUSER: standby
+      PGDATABASE: standby
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      BACKUP_PASSWORD: ${BACKUP_PASSWORD:?BACKUP_PASSWORD fehlt in der .env}
+      BACKUP_HOUR: ${BACKUP_HOUR:-4}
+      BACKUP_KEEP: ${BACKUP_KEEP:-30}
+      TZ: Europe/Berlin
+    volumes: ["files:/data", "./backup:/backup"]
+    depends_on: { db: { condition: service_healthy } }
+
+  # Holt und erneuert das Zertifikat selbst. Aktiv, wenn COMPOSE_PROFILES=https in der .env steht.
+  caddy:
+    image: caddy:2-alpine
+    profiles: [https]
+    restart: unless-stopped
+    environment: { DOMAIN: "${DOMAIN:-localhost}" }
+    ports: ["80:80", "443:443", "443:443/udp"]
+    volumes: ["./docker/Caddyfile:/etc/caddy/Caddyfile:ro", "caddy:/data"]
+    depends_on: [standby]
+
+volumes: { db: {}, files: {}, caddy: {} }

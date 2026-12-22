@@ -1,0 +1,9 @@
+import { eq } from "drizzle-orm";
+import { deleteContact, saveContact } from "@/actions/misc";
+import { Act, Form } from "@/components/client";
+import { Area, Head, In, Sel } from "@/components/ui";
+import { contacts, db } from "@/db";
+import { CONTACT_LABEL } from "@/lib/domain";
+import { pageUser } from "@/lib/session";
+export const metadata = { title: "Kontakt" };
+export default async function Edit({ searchParams }: { searchParams: Promise<{ k?: string }> }) { await pageUser("kontakte"); const { k } = await searchParams, [c] = k && /^[0-9a-f-]{36}$/.test(k) ? await db.select().from(contacts).where(eq(contacts.id, k)) : []; return <div className="max-w-3xl flex flex-col gap-5"><Head title={c ? c.name : "Kontakt anlegen"}>{c ? <Act action={deleteContact} data={{ id: c.id }} confirm={`„${c.name}“ löschen? Produktionen bleiben erhalten.`}>Löschen</Act> : null}</Head><Form action={saveContact} submit="Speichern" className="over flex flex-col gap-4">{c ? <input type="hidden" name="id" value={c.id} /> : null}<div className="grid sm:grid-cols-2 gap-4"><In label="Name oder Firma" name="name" defaultValue={c?.name} required /><Sel label="Art" name="type" defaultValue={c?.type} options={Object.entries(CONTACT_LABEL)} /><In label="Ansprechpartner" name="person" defaultValue={c?.person} /><In label="E-Mail-Adresse" name="email" type="email" defaultValue={c?.email} /><In label="Telefon" name="phone" defaultValue={c?.phone} /><In label="USt-IdNr." name="vatId" defaultValue={c?.vatId ?? ""} /><In label="Nachlass in %" name="discountPct" inputMode="numeric" defaultValue={c?.discountPct ?? 0} hint="Gilt in Angeboten und im Shop" /><In label="Kaution in % vom Regelsatz" name="depositPct" inputMode="numeric" defaultValue={c?.depositPct ?? 100} /></div><Area label="Adresse" name="address" defaultValue={c?.address} /><Area label="Notizen" name="notes" defaultValue={c?.notes} /></Form></div>; }

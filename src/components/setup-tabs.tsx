@@ -1,0 +1,3 @@
+import { can, type Me } from "@/lib/session";
+import { Head, Tabs } from "./ui";
+export const SetupHead = ({ me, tab, children }: { me: Me; tab: string; children?: React.ReactNode }) => <><Head title="Setup">{children}</Head><Tabs label="Einstellungen" items={[...(can(me, "einstellungen") ? [{ href: "/einstellungen", text: "Firma", on: tab === "firma" }, { href: "/einstellungen/shop", text: "Preise und Shop", on: tab === "shop" }] : []), ...(can(me, "benutzer") ? [{ href: "/einstellungen/benutzer", text: "Benutzer und Rollen", on: tab === "benutzer" }] : []), ...(can(me, "einstellungen") ? [{ href: "/einstellungen/schnittstellen", text: "Verbindungen", on: tab === "api" }, { href: "/einstellungen/protokoll", text: "Protokoll", on: tab === "log" }] : [])]} /></>;

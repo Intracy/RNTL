@@ -1,0 +1,2 @@
+"use client";
+export default function Err({ reset }: { reset: () => void }) { return <main className="min-h-dvh flex flex-col items-center justify-center gap-5 p-6 text-center"><h1>Kurze Bildstörung</h1><p className="text-muted max-w-md">Die Seite konnte nicht geladen werden. Deine Daten sind davon nicht betroffen.</p><button className="btn btn-main" onClick={reset}>Noch einmal versuchen</button></main>; }

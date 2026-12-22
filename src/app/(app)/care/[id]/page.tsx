@@ -1,0 +1,12 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { and, eq } from "drizzle-orm";
+import { updateRepair } from "@/actions/care";
+import { Form } from "@/components/client";
+import { Area, Head, In, Sel, Tape } from "@/components/ui";
+import { db, files, items, models, projects, repairs } from "@/db";
+import { centsInput, dTime } from "@/lib/format";
+import { pageUser } from "@/lib/session";
+export const metadata = { title: "Reparatur" };
+export default async function Rep({ params }: { params: Promise<{ id: string }> }) { await pageUser("care"); const { id } = await params; if (!/^[0-9a-f-]{36}$/.test(id)) notFound(); const [x] = await db.select({ r: repairs, i: items, m: models, p: projects.name }).from(repairs).innerJoin(items, eq(items.id, repairs.itemId)).innerJoin(models, eq(models.id, items.modelId)).leftJoin(projects, eq(projects.id, repairs.projectId)).where(eq(repairs.id, id)); if (!x) notFound(); const pics = await db.select().from(files).where(and(eq(files.entity, "reparatur"), eq(files.entityId, id)));
+  return <div className="max-w-3xl flex flex-col gap-5"><Head title={x.r.title} info={<span className="inline-flex flex-wrap items-center gap-2"><Tape cat={x.m.category}>{x.i.number}</Tape><Link className="link" href={`/inventar?g=${x.i.id}`}>{x.m.manufacturer} {x.m.name}</Link>, gemeldet {dTime(x.r.createdAt)} von {x.r.reportedBy ?? "unbekannt"}{x.p ? `, bei ${x.p}` : ""}{x.r.chargeCustomer ? ", wird dem Kunden berechnet" : ""}</span>} />{pics.length ? <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">{pics.map((f) => <a key={f.id} href={`/api/files/${f.id}`} target="_blank">{/* eslint-disable-next-line @next/next/no-img-element */}<img src={`/api/files/${f.id}`} alt="Schadensfoto" className="rounded-xl w-full aspect-square object-cover" /></a>)}</div> : null}<Form action={updateRepair} submit="Speichern" className="over flex flex-col gap-4"><input type="hidden" name="id" value={id} /><div className="grid sm:grid-cols-3 gap-4"><Sel label="Stand" name="state" defaultValue={x.r.state} options={["gemeldet", "in Arbeit", "beim Händler", "Ersatzteil bestellt", "fertig"].map((s) => [s, s === "fertig" ? "Fertig, wieder einsatzbereit" : s[0].toUpperCase() + s.slice(1)] as const)} /><In label="Zurück bis" name="dueOn" type="date" defaultValue={x.r.dueOn ?? ""} /><In label="Kosten in €" name="cost" inputMode="decimal" defaultValue={centsInput(x.r.cost)} /></div><Area label="Verlauf und Notizen" name="description" defaultValue={x.r.description} /></Form></div>; }

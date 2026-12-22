@@ -1,0 +1,54 @@
+name: Prüfung
+on:
+  push: { branches: [main] }
+  pull_request:
+permissions: { contents: read }
+concurrency: { group: "${{ github.workflow }}-${{ github.ref }}", cancel-in-progress: true }
+jobs:
+  code:
+    name: Typen, Tests und Abläufe
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      db:
+        image: postgres:17-alpine
+        env: { POSTGRES_USER: standby, POSTGRES_PASSWORD: standby, POSTGRES_DB: standby_test }
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U standby" --health-interval 5s --health-timeout 3s --health-retries 20
+    env:
+      DATABASE_URL: postgres://standby:standby@localhost:5432/standby_test
+      TEST_DATABASE_URL: postgres://standby:standby@localhost:5432/standby_test
+      TZ: Europe/Berlin
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run build
+      - run: npm run typecheck
+      - run: npm test
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with: { name: playwright, path: test-results, retention-days: 7 }
+  container:
+    name: Container starten
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - run: ./setup.sh lokal
+      - run: docker compose up -d --build --wait --wait-timeout 180
+      - run: docker compose logs standby | grep "Einrichtungscode"
+      - run: curl -fsS http://localhost:3000/api/health && curl -fsSL http://localhost:3000/ | grep "Willkommen in der Regie"
+      - name: Beispieldaten, Sicherung und Rückspielen
+        run: |
+          docker compose exec -T standby node dist/demo.mjs
+          docker compose exec -T backup sichern.sh
+          f=$(basename "$(ls backup/standby-*.gpg | tail -1)")
+          docker compose exec -T db psql -U standby -qc "delete from audit"
+          docker compose exec -T backup wiederherstellen.sh "$f"
+          test "$(docker compose exec -T db psql -U standby -Atc 'select count(*) from audit')" -gt 0
+      - run: docker compose logs --tail 80
+        if: failure()

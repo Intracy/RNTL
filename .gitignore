@@ -1,0 +1,12 @@
+node_modules
+.next
+next-env.d.ts
+*.tsbuildinfo
+.env
+data
+dist
+test-results
+playwright-report
+.DS_Store
+public/zxing_reader.wasm
+backup
