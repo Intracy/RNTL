@@ -1,8 +1,10 @@
 import { and, eq, sql } from "drizzle-orm";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { db, items, modelParts, models, pool, projectLines, projects, repairs, reservations } from "@/db";
-import { availability, fillLine, loadItems, rebook, scan, setLine } from "@/lib/availability";
+import { db, items, modelParts, models, offers, pool, projectLines, projects, repairs, reservations } from "@/db";
+import { availability, fillLine, issueLoan, loadItems, rebook, scan, setLine } from "@/lib/availability";
+import { lockOfferProject, withdrawOffers } from "@/lib/offer-status";
+import { priceOffer } from "@/lib/pricing";
 import { randomCode } from "@/lib/ids";
 import { nextNumber, yearNumber } from "@/lib/numbers";
 
@@ -34,4 +36,72 @@ describe("Go-Live", () => {
   it("bucht denselben Offline-Scan nur einmal", async () => { const { p } = await setup(), eventId = crypto.randomUUID(); await scan(p.id, "K-001", "ausgabe", null, { eventId }); await scan(p.id, "K-001", "rueckgabe", null); expect((await scan(p.id, "K-001", "ausgabe", null, { eventId })).code).toBe("schon"); const [r] = await db.select().from(reservations).where(and(eq(reservations.projectId, p.id), eq(reservations.exclusive, true))); expect(r.state).toBe("zurueck"); });
   it("sperrt Beschädigtes und bucht Cases mit Inhalt", async () => { const { a, p } = await setup(); await scan(p.id, "K-001", "ausgabe", null); await scan(p.id, "K-001", "rueckgabe", null, { damage: { title: "Kratzer", blocks: true, charge: false } }); expect((await loadItems(db, { ids: [a.id] }))[0].state.status).toBe("SERVICE"); expect(await db.select().from(repairs)).toHaveLength(1); const cm = await model("Case", { kind: "case" }), c = await item(cm.id, "C-001"), lens = await model("GM", { category: "Optik" }); await item(lens.id, "O-001", { caseId: c.id }); const q = await project("2027-05-01", "2027-05-01"); await put(q.id, cm.id, 1); await put(q.id, lens.id, 1); expect(await scan(q.id, c.code, "ausgabe", null)).toMatchObject({ ok: true, count: 2, project: "live" }); });
 });
+describe("Buchungsgrenzen", () => {
+  it("weist das ganze Case zurück, wenn ein Teil nach der Reservierung gesperrt wurde", async () => {
+    const box = await item((await model("Case", { kind: "case" })).id, "C-1");
+    const camera = await item((await model("FX3")).id, "K-1", { caseId: box.id });
+    const p = await project("2027-01-01", "2027-01-02");
+    for (const i of [box, camera]) await put(p.id, i.modelId, 1);
+    await db.update(items).set({ base: "service" }).where(eq(items.id, camera.id));
+    for (const mode of ["packen", "ausgabe"] as const) expect((await scan(p.id, box.code, mode, null)).code).toBe("gesperrt");
+    expect((await db.select().from(reservations)).map((r) => r.state)).toEqual(["reserviert", "reserviert"]);
+  });
+
+  it("sperrt eine Folgeausgabe bis zur tatsächlichen Rückgabe", async () => {
+    const m = await model("FX3"), i = await item(m.id, "K-1");
+    const a = await project("2020-01-01", "2020-01-02"), b = await project("2027-04-04", "2027-04-05");
+    await put(a.id, m.id, 1); await put(b.id, m.id, 1);
+    expect((await scan(a.id, i.code, "ausgabe", null)).ok).toBe(true);
+    expect((await scan(b.id, i.code, "ausgabe", null)).code).toBe("gesperrt");
+    expect((await scan(a.id, i.code, "rueckgabe", null)).ok).toBe(true);
+    await db.update(items).set({ base: "ok" }).where(eq(items.id, i.id));
+    expect((await scan(b.id, i.code, "ausgabe", null)).project).toBe("live");
+  });
+
+  it("vergibt bei gleichzeitiger Ausgabe ein Einzelgerät nur einmal", async () => {
+    const m = await model("FX3"), i = await item(m.id, "K-1");
+    const a = await project("2027-01-01", "2027-01-01"), b = await project("2027-02-01", "2027-02-01");
+    await put(a.id, m.id, 1); await put(b.id, m.id, 1);
+    const results = await Promise.all([a, b].map((p) => scan(p.id, i.code, "ausgabe", null)));
+    expect(results.map((r) => r.code).sort()).toEqual(["gesperrt", "ok"]);
+  });
+
+  it("rollt eine unvollständige Schnellleihe zurück und erlaubt die verfügbare Menge", async () => {
+    const m = await model("SDI", { kind: "menge" }), i = await item(m.id, "KB-1", { quantity: 2 });
+    const p = await project("2027-01-01", "2027-01-02", { source: "leihgabe" });
+    const loan = (qty: number) => db.transaction((tx) => issueLoan(tx, p, { item: i, model: m }, qty, { id: "test", name: "Test" }));
+    await expect(loan(5)).rejects.toThrow("2 von 5");
+    expect(await db.select().from(reservations)).toHaveLength(0);
+    expect(await db.select().from(projectLines)).toHaveLength(0);
+    await loan(2);
+    expect((await db.select().from(projects))[0].status).toBe("live");
+  });
+
+  it("berücksichtigt die individuelle Shopfreigabe auch bei einer Neubuchung", async () => {
+    const m = await model("FX3", { shopVisible: true });
+    await item(m.id, "K-1", { shopVisible: false });
+    const allowed = await item(m.id, "K-2", { shopVisible: true });
+    const p = await project("2027-01-01", "2027-01-02", { source: "shop", status: "anfrage" });
+    expect(await free(m.id, p.startsOn, p.endsOn)).toBe(2);
+    expect((await availability(db, p.startsOn, p.endsOn, { shop: true })).get(m.id)?.free).toBe(1);
+    await put(p.id, m.id, 1);
+    await db.update(models).set({ shopVisible: false }).where(eq(models.id, m.id));
+    expect(await db.transaction((tx) => rebook(tx, p.id))).toBe(0);
+    expect((await db.select().from(reservations))[0].itemId).toBe(allowed.id);
+  });
+
+  it("lässt ein zurückgezogenes Angebot auch nach Wiederaufnahme ungültig", async () => {
+    const p = await project("2027-01-01", "2027-01-02");
+    const snapshot = priceOffer([], [], { startsOn: p.startsOn, endsOn: p.endsOn, vatRate: 19 });
+    await db.insert(offers).values({ projectId: p.id, code: randomCode(16), number: "A-1", status: "gesendet", validUntil: p.startsOn, snapshot });
+    await db.transaction(async (tx) => {
+      await tx.update(projects).set({ status: "abgesagt" }).where(eq(projects.id, p.id));
+      await withdrawOffers(tx, p.id);
+    });
+    await expect(db.transaction((tx) => lockOfferProject(tx, p.id))).rejects.toThrow("nicht mehr offen");
+    await db.update(projects).set({ status: "geplant" }).where(eq(projects.id, p.id));
+    expect((await db.select().from(offers))[0].status).toBe("storniert");
+  });
+});
+
 describe("Nummern", () => { it("zählt je Kategorie und Jahr weiter", async () => { const m = await model("FX3"); await item(m.id, "K-009"); await item(m.id, "K-010"); await item(m.id, "ALT-77"); expect(await db.transaction((tx) => nextNumber(tx, "Kamera", "einzel"))).toBe("K-011"); expect(await db.transaction((tx) => nextNumber(tx, "Zubehör", "case"))).toBe("C-001"); const y = new Date().getFullYear(); await project("2027-01-01", "2027-01-01", { number: `P${y}-041` }); expect(await db.transaction((tx) => yearNumber(tx, "P"))).toBe(`P${y}-042`); }); });
