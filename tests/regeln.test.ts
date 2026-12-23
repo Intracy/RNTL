@@ -5,6 +5,7 @@ import { parseCsv, toCsv } from "@/lib/csv";
 import { checkFirmware, compareVersions, firmwareView, isoDate, MODULES, pageText } from "@/lib/firmware";
 import { addMonths, eur, parseEur, range } from "@/lib/format";
 import { randomCode } from "@/lib/ids";
+import sharp from "sharp";
 import { code128, labelPng } from "@/lib/label";
 import { isPrivateIp } from "@/lib/net";
 import { factorFor, priceOffer } from "@/lib/pricing";
@@ -42,6 +43,14 @@ describe("Scannen", () => {
   it("erzeugt Codes ohne verwechselbare Zeichen", () => { for (let n = 0; n < 300; n++) expect(randomCode()).toMatch(/^[2-9A-HJKMNP-Z]{5}$/); });
   it("bildet Code 128 mit Start, Prüfziffer und Stopp", () => { expect(code128("KB020")).toHaveLength(11 * 7 + 13); });
   it("druckt Etiketten im exakten Raster des Druckers", async () => { const d = { number: "KB-020", name: "SDI 10 m", url: "HTTPS://RNTL.EXAMPLE/7K4QX" }, size = async (s: "40x20" | "42x30" | "24x20") => { const b = await labelPng(s, "strich", d); return [b.readUInt32BE(16), b.readUInt32BE(20)]; }; expect(await size("40x20")).toEqual([472, 236]); expect(await size("42x30")).toEqual([496, 354]); expect(await size("24x20")).toEqual([283, 236]); });
+  it("tauscht auf Wunsch nur das Logo, nie den QR-Code", async () => {
+    const d = { number: "K-001", name: "Sony FX3", url: "HTTPS://RNTL.EXAMPLE/7K4QX" };
+    for (const [s, qrSide] of [["40x20", 222], ["50x30", 346]] as const) {
+      const [a, b] = await Promise.all((["rntl", "lndnr"] as const).map(async (l) => sharp(await labelPng(s, "qr", d, l)).grayscale().raw().toBuffer({ resolveWithObject: true })));
+      const { width: w, height: h } = a.info, diff = [...a.data].flatMap((v, i) => (v !== b.data[i] ? [i % w] : [])), edge = Array.from({ length: h }, (_, y) => b.data[y * w + w - 6]);
+      expect(diff.length).toBeGreaterThan(200); expect(Math.min(...diff)).toBeGreaterThan(qrSide); expect(edge.every((v) => v === 255)).toBe(true);
+    }
+  });
 });
 describe("Kompatibilität", () => { it("warnt bei falschem Mount und fehlendem Akku", () => { const l = (name: string, category: string, x = {}) => ({ modelId: name, name, category, qty: 1, ...x }); const h = compatHints([l("FX3", "Kamera", { mount: "E-Mount", batteryType: "V-Mount" }), l("Cine", "Optik", { mount: "PL-Mount" })]); expect(h.join(" ")).toMatch(/Cine hat PL-Mount/); expect(h.join(" ")).toMatch(/FX3 fehlt ein Objektiv/); expect(h.join(" ")).toMatch(/der Akku fehlt/); expect(compatHints([l("FX3", "Kamera", { mount: "E-Mount" }), l("GM", "Optik", { mount: "E-Mount" }), l("Mic", "Ton")])).toEqual([]); }); });
 describe("Firmware", () => {

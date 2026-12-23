@@ -4,8 +4,8 @@ import opentype from "opentype.js";
 import QRCode from "qrcode";
 import sharp from "sharp";
 import { PDFDocument } from "pdf-lib";
-import { WORD } from "./brand";
-import { LABELS, type LabelSize, type LabelMode } from "./label-sizes";
+import { LNDNR, WORD } from "./brand";
+import { LABELS, type LabelLogo, type LabelSize, type LabelMode } from "./label-sizes";
 
 /* Alles liegt auf dem 300-dpi-Raster des Druckers: 1 mm = 11,811 Punkte. */
 const DPMM = 300 / 25.4;
@@ -38,17 +38,20 @@ function bars(s: string, x: number, y: number, h: number, max: number, dots: num
   const m = code128(s), d = Math.max(1, Math.min(dots, Math.floor(max / (m.length + 20)))), off = x + Math.floor((max - m.length * d) / 2);
   return m.map((b, i) => (b ? `M${off + i * d} ${y}h${d}v${h}h-${d}z` : "")).join("");
 }
-/** Wortmarke, einfarbig in der Farbe des Farbbands. „h“ ist die Höhe der Buchstaben. */
-const word = (x: number, y: number, h: number, ink: string) => `<g transform="translate(${x} ${y}) scale(${h / 160})" fill="${ink}"><path d="${WORD.path}"/><circle cx="${WORD.dot[0]}" cy="${WORD.dot[1]}" r="${WORD.dot[2]}"/></g>`;
+/** Wortmarke, einfarbig in der Farbe des Farbbands. „h“ ist die Höhe der Buchstaben, „max“ die Breite, in die sie passen muss. */
+function word(logo: LabelLogo, x: number, y: number, h: number, max: number, ink: string) {
+  const W = logo === "lndnr" ? LNDNR : WORD, k = Math.min(h / 160, max / W.w);
+  return `<g transform="translate(${x} ${y + h - k * 160}) scale(${k})" fill="${ink}"><path d="${W.path}"/><circle cx="${W.dot[0]}" cy="${W.dot[1]}" r="${W.dot[2]}"/></g>`;
+}
 
 export type LabelData = { number: string; name: string; url: string };
 /** Zeichnet nur den bedruckten Bereich. „ink“ ist die Farbe des Farbbands, „bg“ die des Etiketts. */
-function draw(size: LabelSize, mode: LabelMode, d: LabelData, ink: string, bg: string): string {
+function draw(size: LabelSize, mode: LabelMode, logo: LabelLogo, d: LabelData, ink: string, bg: string): string {
   const p = (s: string, c = ink) => `<path d="${s}" fill="${c}"/>`, bar = d.number.replace(/[^0-9A-Za-z]/g, "");
   if (size === "40x20" || size === "50x30") {
     const big = size === "50x30", box = big ? 318 : 198, m = 18, tx = m + box + 22, w = LABELS[size].dots[0] - tx - 14, dark = LABELS[size].dark;
     const q = qr(d.url, m, m, big ? 10 : 6, box, "Q");
-    return `${dark ? `<rect x="${m}" y="${m}" width="${box}" height="${box}" fill="${ink}"/>` : ""}${p(q.path, dark ? bg : ink)}${p(text(d.number, tx, big ? 122 : 96, big ? 140 : 112, 700, w))}${p(text(d.name, tx + 1, big ? 184 : 144, big ? 54 : 42, 600, w))}${word(tx, big ? 288 : 182, big ? 42 : 34, ink)}`;
+    return `${dark ? `<rect x="${m}" y="${m}" width="${box}" height="${box}" fill="${ink}"/>` : ""}${p(q.path, dark ? bg : ink)}${p(text(d.number, tx, big ? 122 : 96, big ? 140 : 112, 700, w))}${p(text(d.name, tx + 1, big ? 184 : 144, big ? 54 : 42, 600, w))}${word(logo, tx, big ? 288 : 182, big ? 42 : 34, w, ink)}`;
   }
   if (size === "42x30") return mode === "qr"
     ? p(qr(d.url, 8, 14, 5, 149, "L").path + text(d.number, 166, 80, 72, 700, 176) + text(d.name, 167, 124, 42, 600, 174))
@@ -58,22 +61,22 @@ function draw(size: LabelSize, mode: LabelMode, d: LabelData, ink: string, bg: s
     : p(text(d.number, 10, 40, 48, 700, 120) + text(d.name, 226, 40, 26, 600, 92, true) + bars(bar, 0, 51, 47, 236, 2));
 }
 /** Vorschau wie auf der Rolle, mit gestricheltem durchsichtigem Teil. */
-export function labelSvg(size: LabelSize, mode: LabelMode, d: LabelData): string {
+export function labelSvg(size: LabelSize, mode: LabelMode, d: LabelData, logo: LabelLogo = "rntl"): string {
   const L = LABELS[size], [w, H] = L.dots, h = L.printH;
   const paper = L.dark ? `<rect width="${w}" height="${H}" rx="18" fill="#0e0e10"/>` : h === H ? `<rect width="${w}" height="${H}" rx="18" fill="#fff"/>`
     : `<rect x="1.5" y="1.5" width="${w - 3}" height="${H - 3}" rx="16" fill="#ffffff" fill-opacity=".34" stroke="#8d8d8a" stroke-width="3" stroke-dasharray="12 8"/><path d="M16 0H${w - 16}A16 16 0 0 1 ${w} 16V${h}H0V16A16 16 0 0 1 16 0z" fill="#fff"/>`;
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${H}" width="${w}" height="${H}">${paper}${L.dark ? draw(size, mode, d, "#f4f2ee", "#0e0e10") : draw(size, mode, d, "#0e0e10", "#fff")}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${H}" width="${w}" height="${H}">${paper}${L.dark ? draw(size, mode, logo, d, "#f4f2ee", "#0e0e10") : draw(size, mode, logo, d, "#0e0e10", "#fff")}</svg>`;
 }
 /** Druckdatei: schwarze Punkte sind die Stellen, an denen Farbband aufgetragen wird. */
-export async function labelPng(size: LabelSize, mode: LabelMode, d: LabelData): Promise<Buffer> {
+export async function labelPng(size: LabelSize, mode: LabelMode, d: LabelData, logo: LabelLogo = "rntl"): Promise<Buffer> {
   const L = LABELS[size], [w, H] = L.dots;
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${H}" width="${w}" height="${H}"><rect width="${w}" height="${H}" fill="#fff"/>${draw(size, mode, d, "#000", "#fff")}</svg>`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${H}" width="${w}" height="${H}"><rect width="${w}" height="${H}" fill="#fff"/>${draw(size, mode, logo, d, "#000", "#fff")}</svg>`;
   return sharp(Buffer.from(svg)).flatten({ background: "#fff" }).rotate(L.rotate ? 270 : 0).grayscale().threshold(128).withMetadata({ density: 300 }).png({ palette: true, colours: 2 }).toBuffer();
 }
 /** Ein PDF mit einer Seite je Etikett in Originalgröße. */
-export async function labelsPdf(size: LabelSize, mode: LabelMode, all: LabelData[]): Promise<Uint8Array> {
+export async function labelsPdf(size: LabelSize, mode: LabelMode, all: LabelData[], logo: LabelLogo = "rntl"): Promise<Uint8Array> {
   const pdf = await PDFDocument.create(), L = LABELS[size], pt = 72 / 25.4, [w, h] = [L.mm[0] * pt, L.mm[1] * pt];
-  for (const d of all) pdf.addPage([w, h]).drawImage(await pdf.embedPng(await labelPng(size, mode, d)), { x: 0, y: 0, width: w, height: h });
+  for (const d of all) pdf.addPage([w, h]).drawImage(await pdf.embedPng(await labelPng(size, mode, d, logo)), { x: 0, y: 0, width: w, height: h });
   return pdf.save();
 }
 export async function qrSvg(content: string) {

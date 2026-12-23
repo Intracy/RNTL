@@ -1,5 +1,9 @@
 # Änderungen
 
+## 1.2.0 – 23. Dezember 2026
+
+- Etiketten: Für Geräte und Cases wählst du jetzt zwischen dem Logo von RNTL und dem von LNDNR. Die Auswahl merkt sich der Browser.
+
 ## 1.1.1 – 23. Dezember 2026
 
 - App-Zeichen ist jetzt das Symbol von LNDNR: das L mit dem Punkt, rot auf STANDBY und grün auf LIVE

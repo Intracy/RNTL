@@ -216,7 +216,7 @@ Die Formate passen zu Thermotransferdruckern mit 300 dpi wie dem NIIMBOT M2:
 | **24 × 20 mm**, zum Umwickeln | dünne Kabel | Strichcode längs oder QR |
 | **50 × 30 mm**, weiß | große Cases | QR |
 
-Du bekommst ein PDF in Originalgröße oder ein Bild für die App des Druckers.
+Du bekommst ein PDF in Originalgröße oder ein Bild für die App des Druckers. Auf den Etiketten für Geräte und Cases steht wahlweise das Logo von RNTL oder das von LNDNR.
 
 > [!NOTE]
 > Schwarze Etiketten brauchen ein **weißes** Farbband. Auf dünnen Kabeln liest sich der Strichcode zuverlässiger als ein QR-Code, weil er längs liegt und sich nicht mitkrümmt.
