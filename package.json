@@ -1,8 +1,8 @@
 {
-  "name": "standby",
-  "version": "1.0.0",
+  "name": "rntl",
+  "version": "1.1.0",
   "private": true,
-  "description": "standby. Rental Management für Medientechnik",
+  "description": "RNTL Rental Management für Medientechnik",
   "type": "module",
   "engines": {
     "node": ">=22"
@@ -24,8 +24,8 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.25.0",
-    "@fontsource/barlow": "^5.3.1",
-    "@fontsource/barlow-semi-condensed": "^5.3.1",
+    "@fontsource/space-grotesk": "^5.3.1",
+    "@fontsource/space-mono": "^5.3.1",
     "@react-pdf/renderer": "^4.9.2",
     "barcode-detector": "^3.2.6",
     "better-auth": "^1.7.31",

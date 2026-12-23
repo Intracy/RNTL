@@ -3,13 +3,13 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/bilder/header-dunkel.svg">
-    <img src="docs/bilder/header-hell.svg" alt="standby. Rental Management für Medientechnik. Vier Geräte wechseln nacheinander von STANDBY auf LIVE." width="100%">
+    <img src="docs/bilder/header-hell.svg" alt="RNTL. Rental Management für Medientechnik. Vier Geräte wechseln nacheinander von STANDBY auf LIVE." width="100%">
   </picture>
 </p>
 
 <p align="center">
   <a href="https://github.com/Intracy/standby/actions/workflows/pruefung.yml"><img src="https://github.com/Intracy/standby/actions/workflows/pruefung.yml/badge.svg" alt="Stand der automatischen Prüfung"></a>
-  <img src="https://img.shields.io/badge/Next.js-16-1e1e1f?logo=nextdotjs&logoColor=white" alt="Next.js 16">
+  <img src="https://img.shields.io/badge/Next.js-16-0e0e10?logo=nextdotjs&logoColor=white" alt="Next.js 16">
   <img src="https://img.shields.io/badge/TypeScript-7-3178c6?logo=typescript&logoColor=white" alt="TypeScript 7">
   <img src="https://img.shields.io/badge/PostgreSQL-17-4169e1?logo=postgresql&logoColor=white" alt="PostgreSQL 17">
   <img src="https://img.shields.io/badge/Docker-Compose-2496ed?logo=docker&logoColor=white" alt="Docker Compose">
@@ -25,7 +25,7 @@
   <a href="docs/schnittstelle.md">Schnittstelle</a>
 </p>
 
-Standby weiß, wo deine Technik ist, was sie gerade macht und was sie wert ist. Du planst Produktionen, packst mit dem Handy, verleihst an Freelancer und Agenturen und behältst Wartung, Firmware und Abschreibung im Blick. Alles läuft auf deinem eigenen Server.
+RNTL weiß, wo deine Technik ist, was sie gerade macht und was sie wert ist. Du planst Produktionen, packst mit dem Handy, verleihst an Freelancer und Agenturen und behältst Wartung, Firmware und Abschreibung im Blick. Alles läuft auf deinem eigenen Server.
 
 <p align="center"><img src="docs/bilder/control.webp" alt="Control: Belegung aller Geräte über drei Wochen, daneben eine Liste mit offenen Aufgaben" width="100%"></p>
 
@@ -52,21 +52,21 @@ Die Statuslichter bedeuten überall dasselbe, in der App, auf dem Handy und auf 
 Du brauchst nur [Docker](https://docs.docker.com/get-docker/) mit Compose.
 
 ```bash
-git clone https://github.com/Intracy/standby.git && cd standby
+git clone https://github.com/Intracy/standby.git rntl && cd rntl
 ./setup.sh                      # fragt nach der Domain und würfelt sichere Schlüssel
 docker compose up -d --build
-docker compose logs standby     # zeigt den Einrichtungscode
+docker compose logs rntl        # zeigt den Einrichtungscode
 ```
 
 Öffne die angezeigte Adresse, gib den Code ein und lege den ersten Admin an. Fertig.
 
 > [!TIP]
-> **Erst mal ausprobieren?** Mit `docker compose exec standby node dist/demo.mjs` füllst du die Installation **statt der Einrichtung** mit Beispielgeräten, Produktionen und Konten für jede Rolle. Das Passwort steht danach im Terminal.
+> **Erst mal ausprobieren?** Mit `docker compose exec rntl node dist/demo.mjs` füllst du die Installation **statt der Einrichtung** mit Beispielgeräten, Produktionen und Konten für jede Rolle. Das Passwort steht danach im Terminal.
 
 > [!IMPORTANT]
 > Lege deine endgültige Domain fest, bevor du Etiketten druckst. Sie steht in jedem QR-Code.
 
-Alles zu NAS, Sicherung, Aktualisierung und Notfällen steht unter **[Betrieb](docs/betrieb.md)**.
+Alles zu NAS, Sicherung, Aktualisierung und Notfällen steht unter **[Betrieb](docs/betrieb.md)**. Du hattest die Software schon unter dem Namen Standby installiert? Dann folge dem **[Umzug](docs/betrieb.md#umzug-von-standby)**.
 
 ## Rundgang
 
@@ -82,7 +82,7 @@ Jedes Gerät hat Nummer, Bild, Lagerort, Zubehör, Seriennummer, Firmware und He
     <td width="50%"><img src="docs/bilder/case.webp" alt="Inhalt eines Kameracases als Schaumstoffeinlage"></td>
   </tr>
   <tr>
-    <td valign="top"><b>Wert und Abschreibung</b><br>Kaufbeleg, Restwert und geschätzter Marktwert. Geräte bis 800 € schreibt Standby sofort ab, teurere linear, degressiv oder als Sammelposten.</td>
+    <td valign="top"><b>Wert und Abschreibung</b><br>Kaufbeleg, Restwert und geschätzter Marktwert. Geräte bis 800 € schreibt RNTL sofort ab, teurere linear, degressiv oder als Sammelposten.</td>
     <td valign="top"><b>Cases</b><br>Ein Scan bucht das Case samt Inhalt. Fehlt etwas, siehst du es sofort.</td>
   </tr>
 </table>
@@ -91,7 +91,7 @@ Jedes Gerät hat Nummer, Bild, Lagerort, Zubehör, Seriennummer, Firmware und He
 
 <img src="docs/bilder/packliste.webp" alt="Packliste mit Gerätekacheln links und fertiger Liste rechts" width="100%">
 
-Standby zeigt nur, was im Zeitraum frei ist. Doppelbuchungen verhindert die Datenbank selbst, auch wenn zwei Leute gleichzeitig planen. Hinweise warnen, wenn Akkus, Ton oder ein passender Mount fehlen.
+RNTL zeigt nur, was im Zeitraum frei ist. Doppelbuchungen verhindert die Datenbank selbst, auch wenn zwei Leute gleichzeitig planen. Hinweise warnen, wenn Akkus, Ton oder ein passender Mount fehlen.
 
 <table>
   <tr>
@@ -116,7 +116,7 @@ Standby zeigt nur, was im Zeitraum frei ist. Doppelbuchungen verhindert die Date
 
 <img src="docs/bilder/handy.webp" alt="Vier Handys: Gerät nach dem QR-Scan, Packliste, Inventar und Care" width="100%">
 
-QR-Code scannen, Gerät öffnen, buchen. Kein Netz im Keller? Standby merkt sich die Scans und gleicht sie ab, sobald du wieder Empfang hast.
+QR-Code scannen, Gerät öffnen, buchen. Kein Netz im Keller? RNTL merkt sich die Scans und gleicht sie ab, sobald du wieder Empfang hast.
 
 ### Verleih
 
@@ -226,7 +226,7 @@ Du bekommst ein PDF in Originalgröße oder ein Bild für die App des Druckers.
 ```mermaid
 flowchart LR
   H["Handy und Rechner"] -->|HTTPS| C[Caddy]
-  C --> A["standby<br/>Next.js"]
+  C --> A["rntl<br/>Next.js"]
   A --> D[("PostgreSQL")]
   A --> F[/"Dateien"/]
   W["worker<br/>Mails, Firmware, Erinnerungen"] --> D
@@ -295,7 +295,7 @@ erDiagram
 | `ANTHROPIC_API_KEY`, `AI_MODEL` | | Rechnungen auslesen, Packlisten aus Briefings |
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | | Online-Zahlung |
 
-Ohne die freiwilligen Dienste läuft Standby vollständig. Nachrichten sammeln sich dann im Postausgang, Belege trägst du von Hand ein.
+Ohne die freiwilligen Dienste läuft RNTL vollständig. Nachrichten sammeln sich dann im Postausgang, Belege trägst du von Hand ein.
 
 </details>
 
@@ -303,8 +303,8 @@ Ohne die freiwilligen Dienste läuft Standby vollständig. Nachrichten sammeln s
 
 ```bash
 npm install
-docker run -d --name standby-db -p 5432:5432 -e POSTGRES_USER=standby -e POSTGRES_PASSWORD=standby -e POSTGRES_DB=standby postgres:17-alpine
-export DATABASE_URL=postgres://standby:standby@localhost:5432/standby
+docker run -d --name rntl-db -p 5432:5432 -e POSTGRES_USER=rntl -e POSTGRES_PASSWORD=rntl -e POSTGRES_DB=rntl postgres:17-alpine
+export DATABASE_URL=postgres://rntl:rntl@localhost:5432/rntl
 npm run db:migrate && npm run db:demo
 npm run dev
 ```
@@ -317,7 +317,7 @@ npm run dev
 | `npm run worker` | Startet den Hintergrunddienst |
 | `npm run screenshots` | Erstellt die Bilder dieser Seite neu |
 
-Die Tests löschen ihre Datenbank vor jedem Lauf. Sie nutzen `standby_test`. Einmal anlegen mit `docker exec standby-db createdb -U standby standby_test`. Eine andere wählst du mit `TEST_DATABASE_URL`.
+Die Tests löschen ihre Datenbank vor jedem Lauf. Sie nutzen `rntl_test`. Einmal anlegen mit `docker exec rntl-db createdb -U rntl rntl_test`. Eine andere wählst du mit `TEST_DATABASE_URL`.
 
 <details>
 <summary><b>Wo liegt was?</b></summary>
@@ -339,7 +339,7 @@ tests            Regeln, Datenbank und Abläufe im Browser
 
 - Abschreibung und Marktwert sind Orientierungswerte. Maßgeblich ist dein Anlagenverzeichnis.
 - Mietbedingungen, Impressum und Datenschutz sind Platzhalter. Lass sie prüfen, bevor du den Shop öffnest.
-- Produktnamen in den Beispieldaten gehören ihren Herstellern. Standby ist mit ihnen nicht verbunden.
+- Produktnamen in den Beispieldaten gehören ihren Herstellern. RNTL ist mit ihnen nicht verbunden.
 - Lücke gefunden? Bitte so melden, wie es in [SECURITY.md](SECURITY.md) steht.
 
 <p align="center">

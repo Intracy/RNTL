@@ -7,12 +7,12 @@ import { sha256 } from "@/lib/ids";
 import { limit } from "@/lib/rate";
 
 /**
- * Schnittstelle für andere Programme. Anmeldung: Authorization: Bearer stb_…
+ * Schnittstelle für andere Programme. Anmeldung: Authorization: Bearer rntl_…
  * GET geraete, geraete/{nummer oder code}, projekte, projekte/{nummer}, kontakte, verfuegbarkeit?von=&bis=   POST scan
  */
 type Ctx = { params: Promise<{ path: string[] }> };
 async function token(req: Request) {
-  const t = req.headers.get("authorization")?.match(/^Bearer (stb_[\w-]+)$/)?.[1]; if (!t) return null;
+  const t = req.headers.get("authorization")?.match(/^Bearer ((?:rntl|stb)_[\w-]+)$/)?.[1]; if (!t) return null;
   const [r] = await db.update(apiTokens).set({ lastUsedAt: new Date() }).where(eq(apiTokens.hash, sha256(t))).returning(); return r && limit(`api:${r.id}`, 600, 60_000) ? r : null;
 }
 const item = ({ item: i, model: m, state }: FullItem) => ({ nummer: i.number, code: i.code, hersteller: m.manufacturer, modell: m.name, kategorie: m.category, art: m.kind, seriennummer: i.serial, menge: i.quantity, status: state.status, info: state.info, firmware: { installiert: i.firmwareInstalled, neueste: m.firmwareLatest } });

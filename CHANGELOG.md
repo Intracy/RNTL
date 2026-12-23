@@ -1,5 +1,15 @@
 # Änderungen
 
+## 1.1.0 – 23. Dezember 2026
+
+Aus Standby wird **RNTL**. STANDBY bleibt als Status.
+
+- Neue Gestaltung nach dem Design-Konzept von LNDNR: Space Grotesk, Schwarz und Papier, Rot nur als Signal, kantige Flächen
+- Neue Wortmarke mit Statuslicht, neues App-Zeichen, neue Etiketten und Dokumente
+- **Achtung:** Dienste, Datenspeicher und Sicherungen heißen jetzt `rntl`. Bestehende Installationen folgen dem [Umzug](docs/betrieb.md#umzug-von-standby).
+- **Achtung:** Webhooks nutzen `X-RNTL-Event` und `X-RNTL-Signature`
+- Neue Schlüssel beginnen mit `rntl_`, alte mit `stb_` gelten weiter
+
 ## 1.0.0 – 22. Dezember 2026
 
 Erste Fassung mit Inventar, QR- und Kabeletiketten, Projekten und Packlisten, Go-Live, Angeboten, Rental-Shop, Care, Crew, Insights, Benutzerverwaltung und Schnittstelle.

@@ -9,4 +9,4 @@ case "$d" in ""|lokal) url=http://localhost:3000; prof=""; d=localhost ;; *) url
 umask 077; mkdir -p backup
 sed -e "s|^DOMAIN=.*|DOMAIN=$d|" -e "s|^PUBLIC_URL=.*|PUBLIC_URL=$url|" -e "s|^COMPOSE_PROFILES=.*|COMPOSE_PROFILES=$prof|" -e "s|^AUTH_SECRET=.*|AUTH_SECRET=$(rnd 32)|" -e "s|^POSTGRES_PASSWORD=.*|POSTGRES_PASSWORD=$(rnd 24)|" -e "s|^BACKUP_PASSWORD=.*|BACKUP_PASSWORD=$(rnd 16)|" .env.example > .env
 echo "Fertig. Als Nächstes:  docker compose up -d --build"
-echo "Den Einrichtungscode zeigt danach:  docker compose logs standby"
+echo "Den Einrichtungscode zeigt danach:  docker compose logs rntl"

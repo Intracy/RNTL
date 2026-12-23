@@ -245,7 +245,7 @@ export const stocktakeScan = act(async (fd) => {
   await need("scan"); const id = uid.parse(fd.get("id")), raw = String(fd.get("code") || ""), found: string[] = [], unknown: string[] = [];
   // Mehrere Codes auf einmal: so liefern RFID-Leser einen Massenscan.
   for (const code of raw.split(/[\s,;]+/).filter(Boolean).slice(0, 1000)) { const hit = await findItem(db, code); if (!hit) { unknown.push(code); continue; } await db.insert(stocktakeScans).values({ stocktakeId: id, itemId: hit.item.id, qty: hit.item.quantity }).onConflictDoNothing(); found.push(hit.item.number); }
-  if (!found.length) throw new Error(unknown.length === 1 ? `${unknown[0]} kennt Standby nicht.` : "Keiner der Codes ist bekannt.");
+  if (!found.length) throw new Error(unknown.length === 1 ? `${unknown[0]} kennt RNTL nicht.` : "Keiner der Codes ist bekannt.");
   return ok(found.length === 1 ? `${found[0]} ist da.` : `${found.length} Geräte erfasst${unknown.length ? `, ${unknown.length} unbekannt` : ""}.`);
 });
 export const closeStocktake = act(async (fd) => { await need("scan"); await db.update(stocktakes).set({ closedAt: new Date() }).where(and(eq(stocktakes.id, uid.parse(fd.get("id"))), isNull(stocktakes.closedAt))); return ok("Inventur abgeschlossen."); });

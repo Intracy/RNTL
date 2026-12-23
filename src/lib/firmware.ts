@@ -39,7 +39,7 @@ export const MODULES: Record<string, Module> = {
     label: "DJI", hint: "Adresse der Downloadseite, zum Beispiel dji.com/de/mic-2/downloads",
     find: (t) => { const m = t.match(/Firmware\s+v?(\d+(?:\.\d+){1,3})([\s\S]{0,120})/i); return m ? { version: m[1], date: isoDate(m[2]) } : null; },
   },
-  seite: { label: "Andere, nur auf Änderung prüfen", hint: "Standby meldet, wenn sich die Seite ändert. Die Version trägst du selbst ein.", find: () => null },
+  seite: { label: "Andere, nur auf Änderung prüfen", hint: "RNTL meldet, wenn sich die Seite ändert. Die Version trägst du selbst ein.", find: () => null },
 };
 export const guessModule = (m: string) => (/sony/i.test(m) ? "sony" : /blackmagic|^bmd/i.test(m) ? "blackmagic" : /dji/i.test(m) ? "dji" : "seite");
 

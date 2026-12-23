@@ -1,12 +1,12 @@
-# standby. Rental Management. Einstieg: ./setup.sh, danach docker compose up -d
-name: standby
+# RNTL Rental Management. Einstieg: ./setup.sh, danach docker compose up -d
+name: rntl
 x-app: &app
   build: .
-  image: standby:local
+  image: rntl:local
   restart: unless-stopped
   env_file: .env
   environment: &env
-    DATABASE_URL: postgres://standby:${POSTGRES_PASSWORD:?Bitte zuerst ./setup.sh ausfuehren}@db:5432/standby
+    DATABASE_URL: postgres://rntl:${POSTGRES_PASSWORD:?Bitte zuerst ./setup.sh ausfuehren}@db:5432/rntl
     PUBLIC_URL: ${PUBLIC_URL:?PUBLIC_URL fehlt in der .env}
     AUTH_SECRET: ${AUTH_SECRET:?AUTH_SECRET fehlt in der .env}
   volumes:
@@ -15,7 +15,7 @@ x-app: &app
   cap_drop: [ALL]
 
 services:
-  standby:
+  rntl:
     <<: *app
     depends_on: { db: { condition: service_healthy } }
     # Von außen nur über Caddy. Für den Betrieb hinter dem Proxy eines NAS: BIND=0.0.0.0
@@ -24,29 +24,29 @@ services:
   worker:
     <<: *app
     command: ["node", "dist/worker.mjs"]
-    depends_on: { standby: { condition: service_healthy } }
+    depends_on: { rntl: { condition: service_healthy } }
     healthcheck: { disable: true }
 
   db:
     image: postgres:17-alpine
     restart: unless-stopped
     environment:
-      POSTGRES_USER: standby
-      POSTGRES_DB: standby
+      POSTGRES_USER: rntl
+      POSTGRES_DB: rntl
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       TZ: Europe/Berlin
     volumes: ["db:/var/lib/postgresql/data"]
-    healthcheck: { test: ["CMD-SHELL", "pg_isready -U standby"], interval: 5s, timeout: 3s, retries: 20 }
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U rntl"], interval: 5s, timeout: 3s, retries: 20 }
 
   # Sichert täglich Datenbank und Dateien, verschlüsselt mit BACKUP_PASSWORD, in den Ordner ./backup
   backup:
     build: docker/backup
-    image: standby-backup:local
+    image: rntl-backup:local
     restart: unless-stopped
     environment:
       PGHOST: db
-      PGUSER: standby
-      PGDATABASE: standby
+      PGUSER: rntl
+      PGDATABASE: rntl
       PGPASSWORD: ${POSTGRES_PASSWORD}
       BACKUP_PASSWORD: ${BACKUP_PASSWORD:?BACKUP_PASSWORD fehlt in der .env}
       BACKUP_HOUR: ${BACKUP_HOUR:-4}
@@ -63,6 +63,6 @@ services:
     environment: { DOMAIN: "${DOMAIN:-localhost}" }
     ports: ["80:80", "443:443", "443:443/udp"]
     volumes: ["./docker/Caddyfile:/etc/caddy/Caddyfile:ro", "caddy:/data"]
-    depends_on: [standby]
+    depends_on: [rntl]
 
 volumes: { db: {}, files: {}, caddy: {} }

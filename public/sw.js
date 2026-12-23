@@ -1,5 +1,5 @@
 /* Hält Scan-Seiten und Programmdateien bereit, damit das Packen ohne Netz weitergeht. Beim Abmelden wird der Speicher geleert. */
-const PAGES = "standby-seiten-1", FILES = "standby-dateien-1";
+const PAGES = "rntl-seiten-1", FILES = "rntl-dateien-1";
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (e) => e.waitUntil(self.clients.claim()));
 self.addEventListener("message", (e) => { if (e.data === "leeren") e.waitUntil(caches.delete(PAGES)); });

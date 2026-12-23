@@ -4,7 +4,7 @@ const API = process.env.SEVDESK_URL || "https://my.sevdesk.de/api/v1";
 
 async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
   if (!sevdeskReady()) throw new Error("sevdesk ist nicht verbunden. Trage SEVDESK_TOKEN ein.");
-  const r = await fetch(API + path, { ...init, signal: AbortSignal.timeout(20_000), headers: { Authorization: process.env.SEVDESK_TOKEN!, "Content-Type": "application/json", Accept: "application/json", "User-Agent": "Standby" } });
+  const r = await fetch(API + path, { ...init, signal: AbortSignal.timeout(20_000), headers: { Authorization: process.env.SEVDESK_TOKEN!, "Content-Type": "application/json", Accept: "application/json", "User-Agent": "RNTL" } });
   const body = await r.text();
   if (!r.ok) { let m = ""; try { m = JSON.parse(body)?.error?.message ?? ""; } catch { /* keine JSON-Antwort */ } throw new Error(`sevdesk antwortet mit Fehler ${r.status}${m ? `: ${m.slice(0, 200)}` : ""}`); }
   return (JSON.parse(body) as { objects: T }).objects;

@@ -28,7 +28,7 @@ export const setupAdmin = act(async (fd) => {
   await db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(7236)`);
     const [{ n }] = await tx.select({ n: count() }).from(user);
-    if (n > 0) throw new Error("Standby ist schon eingerichtet. Melde dich an.");
+    if (n > 0) throw new Error("RNTL ist schon eingerichtet. Melde dich an.");
     const [s] = await tx.select().from(settings).where(eq(settings.key, "setupCode"));
     if (!s || s.value !== d.code) throw new Error("Der Einrichtungscode stimmt nicht. Du findest ihn im Protokoll des Containers.");
     const id = await insertUser(tx, { ...d, role: "admin", mustChange: false });
@@ -37,7 +37,7 @@ export const setupAdmin = act(async (fd) => {
     await logChange(tx, { id, name: d.name }, "benutzer", id, "eingerichtet");
   });
   await auth.api.signInEmail({ body: { email: d.email, password: d.password }, headers: await headers() });
-  return ok("Willkommen bei Standby.", "/");
+  return ok("Willkommen bei RNTL.", "/");
 });
 
 const rightsFrom = (fd: FormData) => fd.getAll("extra").map(String).filter((r) => (RIGHT_KEYS as string[]).includes(r) && r !== "benutzer");

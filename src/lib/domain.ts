@@ -1,4 +1,4 @@
-/** Begriffe, Farben und Statusregeln der Standby-Sprache. Diese Datei ist auch im Browser nutzbar. */
+/** Begriffe, Farben und Statusregeln der RNTL-Sprache. Diese Datei ist auch im Browser nutzbar. */
 export const CATEGORIES = {
   Kamera: { prefix: "K", color: "#7fb2ff" },
   Optik: { prefix: "O", color: "#b4de62" },
@@ -17,7 +17,7 @@ export const catOrder = (c: string) => { const i = CATEGORY_NAMES.indexOf(c as C
 export const STATUS = ["STANDBY", "ON CUE", "READY", "LIVE", "WRAP", "SERVICE", "OFFLINE"] as const;
 export type Status = (typeof STATUS)[number];
 export const STATUS_COLOR: Record<Status, string> = {
-  STANDBY: "#f5362b", "ON CUE": "#3d9bff", READY: "#ffd02e", LIVE: "#30d158", WRAP: "#b56bff", SERVICE: "#ff8a24", OFFLINE: "",
+  STANDBY: "#ff2a1f", "ON CUE": "#3d9bff", READY: "#ffd02e", LIVE: "#30d158", WRAP: "#b56bff", SERVICE: "#ff8a24", OFFLINE: "",
 };
 export const STATUS_TEXT: Record<Status, string> = {
   STANDBY: "Einsatzbereit im Lager", "ON CUE": "Für eine Produktion reserviert", READY: "Kommissioniert, abholbereit",

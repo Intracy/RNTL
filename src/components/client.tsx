@@ -48,7 +48,7 @@ export function SignaturePad({ name = "signature" }: { name?: string }) {
   return (
     <div className="flex flex-col gap-2">
       <canvas ref={c} width={640} height={220} aria-label="Unterschrift" className="w-full rounded-xl touch-none" style={{ background: "#fff", aspectRatio: "640/220" }}
-        onPointerDown={(e) => { down.current = true; c.current!.setPointerCapture(e.pointerId); const x = c.current!.getContext("2d")!; x.lineWidth = 4; x.lineCap = "round"; x.lineJoin = "round"; x.strokeStyle = "#1e1e1f"; x.beginPath(); x.moveTo(...pos(e)); }}
+        onPointerDown={(e) => { down.current = true; c.current!.setPointerCapture(e.pointerId); const x = c.current!.getContext("2d")!; x.lineWidth = 4; x.lineCap = "round"; x.lineJoin = "round"; x.strokeStyle = "#0e0e10"; x.beginPath(); x.moveTo(...pos(e)); }}
         onPointerMove={(e) => { if (!down.current) return; const x = c.current!.getContext("2d")!; x.lineTo(...pos(e)); x.stroke(); }}
         onPointerUp={() => { down.current = false; set(c.current!.toDataURL("image/png")); }} />
       <input type="hidden" name={name} value={v} />

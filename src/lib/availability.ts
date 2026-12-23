@@ -206,7 +206,7 @@ export async function scan(projectId: string, raw: string, mode: ScanMode, who: 
     if (o.eventId) { const [e] = await tx.select().from(scanEvents).where(eq(scanEvents.id, o.eventId)); if (e) return { ok: true, code: "schon", message: "Schon gebucht." }; }
     if (!p || p.status === "abgesagt" || p.status === "fertig") return { ok: false, code: "gesperrt", message: "Diese Produktion ist nicht mehr aktiv." };
     const hit = await findItem(tx, raw);
-    if (!hit) return { ok: false, code: "unbekannt", message: "Diesen Code kennt Standby nicht." };
+    if (!hit) return { ok: false, code: "unbekannt", message: "Diesen Code kennt RNTL nicht." };
     const { item, model } = hit, base = { itemId: item.id, number: item.number, name: model.name };
     const target = TARGET[mode], inside = model.kind === "case" ? await tx.select({ id: items.id }).from(items).where(and(eq(items.caseId, item.id), isNull(items.archivedAt))) : [];
     const all = await tx.select({ r: reservations, modelId: items.modelId, number: items.number }).from(reservations).innerJoin(items, eq(items.id, reservations.itemId)).where(eq(reservations.projectId, projectId)).for("update", { of: reservations });

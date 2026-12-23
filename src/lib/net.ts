@@ -19,7 +19,7 @@ export async function safeFetch(raw: string): Promise<string> {
   let url = raw;
   for (let hop = 0; hop < 5; hop++) {
     await assertPublicUrl(url);
-    const r = await fetch(url, { redirect: "manual", signal: AbortSignal.timeout(20_000), headers: { "User-Agent": "Standby Firmware-Tracker", Accept: "text/html", "Accept-Language": "en" } });
+    const r = await fetch(url, { redirect: "manual", signal: AbortSignal.timeout(20_000), headers: { "User-Agent": "RNTL Firmware-Tracker", Accept: "text/html", "Accept-Language": "en" } });
     const to = r.headers.get("location");
     if (r.status >= 300 && r.status < 400 && to) { url = new URL(to, url).href; continue; }
     if (!r.ok) throw new Error(`Die Seite antwortet mit Fehler ${r.status}.`);

@@ -20,7 +20,7 @@ async function mails() {
 async function hooks() {
   for (const { q, w } of await db.select({ q: webhookQueue, w: webhooks }).from(webhookQueue).innerJoin(webhooks, eq(webhooks.id, webhookQueue.webhookId)).where(and(isNull(webhookQueue.doneAt), lte(webhookQueue.nextAt, new Date()), lt(webhookQueue.tries, 8))).limit(50)) {
     const body = JSON.stringify({ id: q.id, ereignis: q.event, daten: q.payload, zeit: new Date().toISOString() }); let status: string, good = false;
-    try { await assertPublicUrl(w.url); const r = await fetch(w.url, { method: "POST", body, redirect: "manual", signal: AbortSignal.timeout(10_000), headers: { "Content-Type": "application/json", "X-Standby-Event": q.event, "X-Standby-Signature": `sha256=${createHmac("sha256", w.secret).update(body).digest("hex")}` } }); good = r.ok; status = `${r.status}`; } catch (e) { status = (e as Error).message.slice(0, 120); }
+    try { await assertPublicUrl(w.url); const r = await fetch(w.url, { method: "POST", body, redirect: "manual", signal: AbortSignal.timeout(10_000), headers: { "Content-Type": "application/json", "X-RNTL-Event": q.event, "X-RNTL-Signature": `sha256=${createHmac("sha256", w.secret).update(body).digest("hex")}` } }); good = r.ok; status = `${r.status}`; } catch (e) { status = (e as Error).message.slice(0, 120); }
     await db.update(webhookQueue).set(good ? { doneAt: new Date() } : { tries: q.tries + 1, nextAt: new Date(Date.now() + 60_000 * 2 ** q.tries) }).where(eq(webhookQueue.id, q.id)); await db.update(webhooks).set({ lastStatus: status, lastAt: new Date() }).where(eq(webhooks.id, w.id));
   }
   await db.delete(webhookQueue).where(sql`${webhookQueue.doneAt} < now() - interval '14 days'`);
@@ -45,7 +45,7 @@ async function reminders() {
   for (const l of await db.select().from(licenses).where(eq(licenses.expiresAt, addDays(t, 14)))) out.push(`${l.name} ${l.autoRenew && !l.cancelPlanned ? "verlängert sich" : "läuft aus"} am ${dLong(l.expiresAt)}`);
   for (const l of await db.select().from(licenses).where(and(lt(licenses.expiresAt, t), eq(licenses.autoRenew, true), eq(licenses.cancelPlanned, false)))) { const every = /monat/i.test(l.type) ? 1 : 12; let d = l.expiresAt!; while (d < t) d = (await import("../src/lib/format")).addMonths(d, every); await db.update(licenses).set({ expiresAt: d }).where(eq(licenses.id, l.id)); }
   for (const { p, c } of await db.select({ p: projects, c: contacts }).from(projects).leftJoin(contacts, eq(contacts.id, projects.contactId)).where(and(eq(projects.status, "live"), lt(projects.endsOn, t)))) { out.push(`Überfällig seit ${dLong(p.endsOn)}: ${p.name}`); if (p.source === "leihgabe" && c?.email && !p.remindedAt) { await queueMail(db, c.email, "Kleine Erinnerung an die Rückgabe", `Hallo ${c.person || c.name},\n\nverabredet war die Rückgabe meiner Technik am ${dLong(p.endsOn)}. Magst du dich kurz melden, wann es passt?\n\nViele Grüße\n${s.owner || s.company}`); await db.update(projects).set({ remindedAt: new Date() }).where(eq(projects.id, p.id)); } }
-  if (out.length) await queueMail(db, s.email, `Standby: ${out.length} ${out.length === 1 ? "Hinweis" : "Hinweise"} für heute`, `${out.map((o) => `- ${o}`).join("\n")}\n\n${b}`);
+  if (out.length) await queueMail(db, s.email, `RNTL: ${out.length} ${out.length === 1 ? "Hinweis" : "Hinweise"} für heute`, `${out.map((o) => `- ${o}`).join("\n")}\n\n${b}`);
 }
 async function firmware() {
   const before = new Map((await db.select().from(models)).map((m) => [m.id, m.firmwareLatest])), n = await checkAllFirmware(), after = await db.select({ m: models, inst: items.firmwareInstalled }).from(models).innerJoin(items, eq(items.modelId, models.id)).where(isNull(items.archivedAt)), s = await loadSettings();
@@ -55,6 +55,6 @@ async function firmware() {
 const guard = async (name: string, fn: () => Promise<unknown>) => { try { await fn(); } catch (e) { say(`Fehler bei ${name}:`, (e as Error).message); } };
 async function tick() { await guard("Vormerkungen", expireHolds); await guard("Erinnerungen", () => daily("erinnerungen", 7, reminders)); await guard("Firmware", () => daily("firmware", 3, firmware)); await guard("E-Mail", mails); await guard("Webhooks", hooks); }
 if (process.argv.includes("--einmal")) { await tick(); await pool.end(); } else {
-  say("standby. Hintergrunddienst läuft"); let stop = false; for (const sig of ["SIGTERM", "SIGINT"] as const) process.on(sig, () => { stop = true; void pool.end().then(() => process.exit(0)); });
+  say("RNTL Hintergrunddienst läuft"); let stop = false; for (const sig of ["SIGTERM", "SIGINT"] as const) process.on(sig, () => { stop = true; void pool.end().then(() => process.exit(0)); });
   while (!stop) { await tick(); await new Promise((r) => setTimeout(r, 30_000)); }
 }

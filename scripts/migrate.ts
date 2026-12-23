@@ -13,6 +13,6 @@ if (n === 0) {
   const [old] = await db.select().from(settings).where(eq(settings.key, "setupCode"));
   const code = process.env.SETUP_CODE || (old?.value as string) || secret(9);
   await db.insert(settings).values({ key: "setupCode", value: code }).onConflictDoUpdate({ target: settings.key, set: { value: code } });
-  console.log(`\n  standby.  Bereit für die Einrichtung\n  Öffne ${process.env.PUBLIC_URL || "http://localhost:3000"}/setup\n  Einrichtungscode: ${code}\n`);
+  console.log(`\n  RNTL  Bereit für die Einrichtung\n  Öffne ${process.env.PUBLIC_URL || "http://localhost:3000"}/setup\n  Einrichtungscode: ${code}\n`);
 } else await db.delete(settings).where(eq(settings.key, "setupCode"));
 await pool.end();

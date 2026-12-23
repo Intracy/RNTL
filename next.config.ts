@@ -4,7 +4,7 @@ const config: NextConfig = {
   output: "standalone",
   poweredByHeader: false,
   serverExternalPackages: ["@react-pdf/renderer", "sharp", "pg", "opentype.js"],
-  outputFileTracingIncludes: { "/**": ["./node_modules/@fontsource/barlow/files/*latin-*-normal.woff", "./node_modules/@fontsource/barlow-semi-condensed/files/*latin-*-normal.woff"] },
+  outputFileTracingIncludes: { "/**": ["./node_modules/@fontsource/space-grotesk/files/*latin-*-normal.woff", "./node_modules/@fontsource/space-mono/files/*latin-*-normal.woff"] },
   experimental: { serverActions: { bodySizeLimit: "26mb" } },
   async headers() {
     return [{ source: "/:path*", headers: [

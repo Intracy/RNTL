@@ -7,10 +7,10 @@
 Du brauchst einen Server mit Docker und eine Domain, deren DNS-Eintrag auf ihn zeigt. Die Ports 80 und 443 müssen frei sein.
 
 ```bash
-git clone https://github.com/Intracy/standby.git && cd standby
-./setup.sh stb.example          # deine Domain
+git clone https://github.com/Intracy/standby.git rntl && cd rntl
+./setup.sh rntl.example         # deine Domain
 docker compose up -d --build
-docker compose logs standby     # zeigt den Einrichtungscode
+docker compose logs rntl        # zeigt den Einrichtungscode
 ```
 
 Caddy holt das Zertifikat selbst und erneuert es.
@@ -38,7 +38,7 @@ docker compose exec backup sichern.sh     # sofort sichern
 **Kopie aufs NAS.** Eine Sicherung auf demselben Server hilft bei einem Ausfall nicht. Lass das NAS sie täglich abholen, auf einer Synology zum Beispiel über den Aufgabenplaner:
 
 ```bash
-rsync -a standby@dein-server:/opt/standby/backup/ /volume1/backup/standby/
+rsync -a rntl@dein-server:/opt/rntl/backup/ /volume1/backup/rntl/
 ```
 
 Das NAS holt ab, statt dass der Server schreibt. So kommt niemand vom Server aus an die Kopien.
@@ -46,9 +46,9 @@ Das NAS holt ab, statt dass der Server schreibt. So kommt niemand vom Server aus
 **Zurückspielen.** Ersetzt alle aktuellen Daten:
 
 ```bash
-docker compose stop standby worker
-docker compose exec backup wiederherstellen.sh standby-2026-12-22-0400.tar.gz.gpg
-docker compose start standby worker
+docker compose stop rntl worker
+docker compose exec backup wiederherstellen.sh rntl-2026-12-22-0400.tar.gz.gpg
+docker compose start rntl worker
 ```
 
 > [!CAUTION]
@@ -62,12 +62,34 @@ git pull
 docker compose up -d --build
 ```
 
-Die Datenbank bringt Standby beim Start selbst auf den neuen Stand.
+Die Datenbank bringt RNTL beim Start selbst auf den neuen Stand.
+
+## Umzug von Standby
+
+Bis Version 1.0 hieß die Software Standby. Mit dem Namen haben sich auch die Dienste und die Datenspeicher geändert, deshalb ziehen die Daten über eine Sicherung um. Alles läuft im bisherigen Ordner, die `.env` bleibt, wie sie ist.
+
+```bash
+docker compose exec backup sichern.sh     # letzte Sicherung, Dateinamen merken
+docker compose down                       # vor git pull, sonst bleibt die alte App stehen
+git pull
+docker compose up -d --build
+docker compose stop rntl worker
+docker compose exec backup wiederherstellen.sh standby-2026-12-22-0400.tar.gz.gpg
+docker compose start rntl worker
+```
+
+- Gedruckte Etiketten gelten weiter, solange die Adresse gleich bleibt.
+- Alle melden sich einmal neu an. Passwörter bleiben.
+- Schlüssel für die Schnittstelle mit `stb_` funktionieren weiter.
+- Webhooks tragen jetzt die Kopfzeilen `X-RNTL-Event` und `X-RNTL-Signature`. Passe deine Empfänger an.
+
+> [!CAUTION]
+> Die alten Datenspeicher bleiben als Rückfallebene liegen. Lösche sie erst, wenn in RNTL alles da ist. `docker volume ls` zeigt sie mit `standby_` am Anfang.
 
 ## Admin ausgesperrt?
 
 ```bash
-docker compose exec standby node dist/admin.mjs passwort name@firma.example
+docker compose exec rntl node dist/admin.mjs passwort name@firma.example
 ```
 
 Setzt ein neues Startpasswort, schaltet Zwei-Faktor aus und gibt das Konto frei.

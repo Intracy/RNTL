@@ -1,7 +1,7 @@
 import path from "node:path";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { PDFDocument } from "pdf-lib";
-import { Document, Font, Image, Page, Path, StyleSheet, Svg, Text, View, Rect, renderToBuffer } from "@react-pdf/renderer";
+import { Document, Font, Image, Page, Path, StyleSheet, Svg, Text, View, Circle, renderToBuffer } from "@react-pdf/renderer";
 import type { ReactNode } from "react";
 import sharp from "sharp";
 import { contacts, db, files, handovers, invoices, items, locations, models, offers, projects, reservations, type OfferSnapshot } from "@/db";
@@ -9,26 +9,27 @@ import { CATEGORY_NAMES, catColor, catOrder } from "./domain";
 import { readStored } from "./files";
 import { depreciate, type Method } from "./depreciation";
 import { dLong, dNum, eur, range, today } from "./format";
+import { INK, TALLY, WORD } from "./brand";
 import { loadSettings, type Settings } from "./settings";
 
 const F = (p: string, w: number) => path.join(process.cwd(), "node_modules/@fontsource", p, "files", `${p}-latin-${w}-normal.woff`);
-Font.register({ family: "Barlow", fonts: [400, 600].map((w) => ({ src: F("barlow", w), fontWeight: w as 400 })) });
-Font.register({ family: "Cond", fonts: [600, 700].map((w) => ({ src: F("barlow-semi-condensed", w), fontWeight: w as 600 })) });
+Font.register({ family: "Space Grotesk", fonts: [400, 600, 700].map((w) => ({ src: F("space-grotesk", w), fontWeight: w as 400 })) });
+Font.register({ family: "Space Mono", fonts: [{ src: F("space-mono", 700), fontWeight: 700 }] });
 Font.registerHyphenationCallback((w) => [w]);
 const s = StyleSheet.create({
-  page: { fontFamily: "Barlow", fontSize: 10.5, lineHeight: 1.4, color: "#1e1e1f", paddingTop: 48, paddingBottom: 64, paddingHorizontal: 48 },
-  h1: { fontFamily: "Cond", fontWeight: 600, fontSize: 25, lineHeight: 1.15, marginBottom: 4 }, h2: { fontFamily: "Cond", fontWeight: 600, fontSize: 14, marginTop: 18, marginBottom: 6 },
-  row: { flexDirection: "row", borderTopWidth: 0.7, borderColor: "#c4c4c1", paddingVertical: 5, alignItems: "center" }, head: { flexDirection: "row", paddingVertical: 5, fontWeight: 600 },
-  muted: { color: "#575755" }, right: { textAlign: "right" }, foot: { position: "absolute", left: 48, right: 48, bottom: 28, fontSize: 8.5, color: "#575755", flexDirection: "row", justifyContent: "space-between", gap: 20 },
+  page: { fontFamily: "Space Grotesk", fontSize: 10, lineHeight: 1.4, color: "#0e0e10", paddingTop: 48, paddingBottom: 64, paddingHorizontal: 48 },
+  h1: { fontWeight: 700, letterSpacing: -0.4, fontSize: 25, lineHeight: 1.15, marginBottom: 4 }, h2: { fontWeight: 700, letterSpacing: -0.4, fontSize: 14, marginTop: 18, marginBottom: 6 },
+  row: { flexDirection: "row", borderTopWidth: 0.7, borderColor: "#c9c5bd", paddingVertical: 5, alignItems: "center" }, head: { flexDirection: "row", paddingVertical: 5, fontWeight: 600 },
+  muted: { color: "#4a4a4f" }, right: { textAlign: "right" }, foot: { position: "absolute", left: 48, right: 48, bottom: 28, fontSize: 8.5, color: "#4a4a4f", flexDirection: "row", justifyContent: "space-between", gap: 20 },
 });
-const Logo = () => <View style={{ flexDirection: "row", alignItems: "center", gap: 7 }}><Svg width={22} height={22} viewBox="0 0 64 64"><Path d="M42 8.5H44.5A11 11 0 0 1 55.5 19.5V44.5A11 11 0 0 1 44.5 55.5H19.5A11 11 0 0 1 8.5 44.5V19.5A11 11 0 0 1 19.5 8.5H22" fill="none" stroke="#1e1e1f" strokeWidth={9} /><Rect x="27.5" y="4" width="9" height="30" fill="#f5362b" /></Svg><Text style={{ fontFamily: "Cond", fontWeight: 600, fontSize: 17 }}>standby.</Text></View>;
+const Logo = () => <Svg width={85} height={18} viewBox={`0 0 ${WORD.w} ${WORD.h}`}><Path d={WORD.path} fill={INK} /><Circle cx={WORD.dot[0]} cy={WORD.dot[1]} r={WORD.dot[2]} fill={TALLY} /></Svg>;
 type Col = { t: string; w: number | string; right?: boolean };
 const cell = (c: Col, v: ReactNode, k: number) => <View key={k} style={{ width: c.w as number, paddingRight: 8 }}>{typeof v === "string" || typeof v === "number" ? <Text style={c.right ? s.right : {}}>{v}</Text> : v}</View>;
 const Table = ({ cols, rows }: { cols: Col[]; rows: ReactNode[][] }) => <View><View style={s.head} fixed>{cols.map((c, i) => cell(c, c.t, i))}</View>{rows.map((r, i) => <View key={i} style={s.row} wrap={false}>{r.map((v, k) => cell(cols[k], v, k))}</View>)}</View>;
-const Tape = ({ c, t }: { c: string; t: string }) => <Text style={{ alignSelf: "flex-start", backgroundColor: catColor(c), fontFamily: "Cond", fontWeight: 700, fontSize: 9.5, paddingHorizontal: 5, paddingVertical: 1 }}>{t}</Text>;
+const Tape = ({ c, t }: { c: string; t: string }) => <Text style={{ alignSelf: "flex-start", backgroundColor: "#eceae5", borderLeftWidth: 3.5, borderLeftColor: catColor(c), fontFamily: "Space Mono", fontWeight: 700, fontSize: 8.5, paddingHorizontal: 4, paddingVertical: 1 }}>{t}</Text>;
 const Sheet = ({ title, sub, st, children, brand = true }: { title: string; sub?: string; st: Settings; children: ReactNode; brand?: boolean }) => (
-  <Document title={title} author={st.company} creator="Standby"><Page size="A4" style={s.page}>
-    <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 26 }}>{brand ? <Logo /> : <Text style={{ fontFamily: "Cond", fontWeight: 600, fontSize: 17 }}>{st.company}</Text>}<Text style={s.muted}>{dLong(today())}</Text></View>
+  <Document title={title} author={st.company} creator="RNTL"><Page size="A4" style={s.page}>
+    <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 26 }}>{brand ? <Logo /> : <Text style={{ fontWeight: 700, letterSpacing: -0.4, fontSize: 17 }}>{st.company}</Text>}<Text style={s.muted}>{dLong(today())}</Text></View>
     <Text style={s.h1}>{title}</Text>{sub ? <Text style={[s.muted, { marginBottom: 14 }]}>{sub}</Text> : null}{children}
     <View style={s.foot} fixed><Text>{[st.company, st.address.replace(/\n/g, ", ")].filter(Boolean).join(", ")}</Text><Text render={({ pageNumber, totalPages }) => `Seite ${pageNumber} von ${totalPages}`} /></View>
   </Page></Document>
@@ -62,7 +63,7 @@ export async function packPdf(id: string): Promise<Buffer | null> {
   const d = await projectRows(id), st = await loadSettings(); if (!d) return null;
   const kg = d.rows.reduce((n, x) => n + (x.m.weightG ?? 0) * x.r.qty, 0) / 1000, w = d.rows.reduce((n, x) => n + (x.m.powerW ?? 0) * x.r.qty, 0), l = d.rows.reduce((n, x) => n + (x.m.volumeL ?? 0) * x.r.qty, 0);
   return renderToBuffer(<Sheet st={st} title={`Packliste ${d.p.name}`} sub={`${d.p.number}, ${range(d.p.startsOn, d.p.endsOn, true)}${d.p.venue ? `, ${d.p.venue}` : ""}`}>
-    <Table cols={[{ t: "", w: 24 }, { t: "Nummer", w: 70 }, { t: "Gerät", w: 230 }, { t: "Anzahl", w: 50, right: true }, { t: "Lagerort", w: 124 }]} rows={d.rows.map((x) => [<View key="b" style={{ width: 12, height: 12, borderWidth: 1.2, borderRadius: 2, backgroundColor: ["gepackt", "draussen", "zurueck"].includes(x.r.state) ? "#1e1e1f" : "#fff" }} />, <Tape key="t" c={x.m.category} t={x.i.number} />, <View key="n"><Text>{full(x.m)}</Text>{x.i.includes || x.m.includes ? <Text style={[s.muted, { fontSize: 9 }]}>{x.i.includes || x.m.includes}</Text> : null}</View>, x.r.qty, x.l?.name ?? ""])} />
+    <Table cols={[{ t: "", w: 24 }, { t: "Nummer", w: 70 }, { t: "Gerät", w: 230 }, { t: "Anzahl", w: 50, right: true }, { t: "Lagerort", w: 124 }]} rows={d.rows.map((x) => [<View key="b" style={{ width: 12, height: 12, borderWidth: 1.2, backgroundColor: ["gepackt", "draussen", "zurueck"].includes(x.r.state) ? "#0e0e10" : "#fff" }} />, <Tape key="t" c={x.m.category} t={x.i.number} />, <View key="n"><Text>{full(x.m)}</Text>{x.i.includes || x.m.includes ? <Text style={[s.muted, { fontSize: 9 }]}>{x.i.includes || x.m.includes}</Text> : null}</View>, x.r.qty, x.l?.name ?? ""])} />
     <Text style={{ marginTop: 14, fontWeight: 600 }}>{d.rows.reduce((n, x) => n + x.r.qty, 0)} Teile{kg ? `, ${kg.toLocaleString("de-DE", { maximumFractionDigits: 1 })} kg` : ""}{l ? `, ${Math.round(l)} Liter` : ""}{w ? `, ${w} Watt Anschlussleistung` : ""}</Text>
   </Sheet>);
 }

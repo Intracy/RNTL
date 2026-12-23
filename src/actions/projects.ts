@@ -90,7 +90,7 @@ export const changeLine = act(async (fd) => {
 export const linePrice = act(async (fd) => { await need("angebote"); await db.update(projectLines).set({ dayPrice: money.parse(fd.get("dayPrice")), note: txt.parse(fd.get("note")) }).where(eq(projectLines.id, uid.parse(fd.get("id")))); return ok("Preis gespeichert."); });
 export const retryLines = act(async (fd) => { await need("projekte.bearbeiten"); const id = uid.parse(fd.get("id")); const m = await db.transaction((tx) => rebook(tx, id)); return ok(m ? missingText(m).trim() : "Alles reserviert."); });
 export const addByScan = act(async (fd) => {
-  await need("projekte.bearbeiten"); const hit = await findItem(db, String(fd.get("code") || "")); if (!hit) throw new Error("Diesen Code kennt Standby nicht.");
+  await need("projekte.bearbeiten"); const hit = await findItem(db, String(fd.get("code") || "")); if (!hit) throw new Error("Diesen Code kennt RNTL nicht.");
   const id = uid.parse(fd.get("projectId")); await db.transaction((tx) => setLine(tx, id, hit.model.id, hit.model.kind === "menge" ? hit.item.quantity : 1, { add: true, withParts: false })); return ok(`${hit.model.name} steht auf der Liste.`);
 });
 export const saveTemplate = act(async (fd) => { await need("projekte.bearbeiten"); const id = uid.parse(fd.get("id")), name = str("Der Name der Vorlage").parse(fd.get("name")), lines = await db.select({ modelId: projectLines.modelId, qty: projectLines.qty }).from(projectLines).where(eq(projectLines.projectId, id)); if (!lines.length) throw new Error("Die Packliste ist noch leer."); await db.insert(templates).values({ name, lines }); return ok("Als Vorlage gespeichert."); });
@@ -190,7 +190,7 @@ export const quickLoan = act(async (fd) => {
     await issueLoan(tx, p, hit, d.qty ?? 1, me);
     await logChange(tx, me, "geraet", hit.item.id, "verliehen", { an: c.name, bis: d.endsOn });
   });
-  return ok("Verliehen. Standby erinnert an die Rückgabe.");
+  return ok("Verliehen. RNTL erinnert an die Rückgabe.");
 });
 export const remindLoan = act(async (fd) => {
   const me = await need("projekte.bearbeiten"), id = uid.parse(fd.get("id")), [r] = await db.select({ p: projects, c: contacts }).from(projects).leftJoin(contacts, eq(contacts.id, projects.contactId)).where(eq(projects.id, id)); if (!r.c?.email) throw new Error("Für diesen Kontakt ist keine E-Mail-Adresse hinterlegt.");

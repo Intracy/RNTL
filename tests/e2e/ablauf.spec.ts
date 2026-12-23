@@ -13,7 +13,7 @@ let start = "", project = "";
 
 test("Einrichtung verlangt den Code und legt genau einen Admin an", async ({ page }) => {
   await page.goto("/"); await expect(page).toHaveURL(/\/setup$/);
-  const fill = async (code: string) => { await page.getByLabel("Einrichtungscode").fill(code); await page.getByLabel("Firma").fill("Testverleih"); await page.getByLabel("Dein Name").fill("Ada Admin"); await page.getByLabel("E-Mail-Adresse").fill(ADMIN.mail); await page.getByLabel("Passwort", { exact: true }).fill(ADMIN.pw); await page.getByLabel("Passwort wiederholen").fill(ADMIN.pw); await page.getByRole("button", { name: "Standby einrichten" }).click(); };
+  const fill = async (code: string) => { await page.getByLabel("Einrichtungscode").fill(code); await page.getByLabel("Firma").fill("Testverleih"); await page.getByLabel("Dein Name").fill("Ada Admin"); await page.getByLabel("E-Mail-Adresse").fill(ADMIN.mail); await page.getByLabel("Passwort", { exact: true }).fill(ADMIN.pw); await page.getByLabel("Passwort wiederholen").fill(ADMIN.pw); await page.getByRole("button", { name: "RNTL einrichten" }).click(); };
   await fill("falsch"); await expect(page.locator("p[role=alert]").first()).toContainText(/Code/i);
   await fill("test-code"); await expect(page).not.toHaveURL(/setup/); await page.goto("/setup"); await expect(page).not.toHaveURL(/setup/);
 });
@@ -68,7 +68,7 @@ test("Shop-Anfrage wird zugesagt und online unterschrieben", async ({ browser })
   const pdf = await c.request.get(`/api/pdf/angebot/${code}`); expect(pdf.status()).toBe(200); expect((await pdf.body()).subarray(0, 5).toString()).toBe("%PDF-");
 });
 test("Schnittstelle liest mit Schlüssel und achtet auf Schreibrechte", async ({ browser }) => {
-  const p = await as(browser); await p.goto("/einstellungen/schnittstellen"); await p.getByLabel("Wofür?").fill("Test"); await p.getByRole("button", { name: "Schlüssel erstellen" }).click(); const key = (await p.locator("code", { hasText: "stb_" }).innerText()).trim(), h = { Authorization: `Bearer ${key}` };
+  const p = await as(browser); await p.goto("/einstellungen/schnittstellen"); await p.getByLabel("Wofür?").fill("Test"); await p.getByRole("button", { name: "Schlüssel erstellen" }).click(); const key = (await p.locator("code", { hasText: "rntl_" }).innerText()).trim(), h = { Authorization: `Bearer ${key}` };
   const r = await p.request.get("/api/v1/geraete/KB-020", { headers: h }); expect(r.status()).toBe(200); expect(await r.json()).toMatchObject({ nummer: "KB-020", menge: 20 }); expect((await p.request.post("/api/v1/scan", { headers: h, data: { projekt: "x", code: "y", modus: "packen" } })).status()).toBe(403);
 });
 test("Zwei-Faktor-Anmeldung und Sperren wirken sofort", async ({ browser }) => {

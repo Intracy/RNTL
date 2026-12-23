@@ -5,11 +5,11 @@
 Schlüssel erstellst du unter **Setup → Verbindungen**. Ein Schlüssel liest nur, außer du erlaubst ihm ausdrücklich das Scannen.
 
 ```bash
-curl -H "Authorization: Bearer stb_…" https://stb.example/api/v1/geraete/K-001
+curl -H "Authorization: Bearer rntl_…" https://rntl.example/api/v1/geraete/K-001
 ```
 
 ```json
-{ "nummer": "K-001", "hersteller": "Sony", "modell": "FX3", "kategorie": "Kamera", "status": "ON CUE", "info": "ab 8. Januar" }
+{ "nummer": "K-001", "hersteller": "Sony", "modell": "FX3", "kategorie": "Kamera", "status": "ON CUE", "info": "ab 9. Januar" }
 ```
 
 | Methode | Pfad | Liefert |
@@ -23,8 +23,8 @@ curl -H "Authorization: Bearer stb_…" https://stb.example/api/v1/geraete/K-001
 | `POST` | `/api/v1/scan` | bucht ein Gerät, siehe unten |
 
 ```bash
-curl -X POST https://stb.example/api/v1/scan \
-  -H "Authorization: Bearer stb_…" -H "Content-Type: application/json" \
+curl -X POST https://rntl.example/api/v1/scan \
+  -H "Authorization: Bearer rntl_…" -H "Content-Type: application/json" \
   -d '{"projekt":"P2026-039","code":"K-001","modus":"ausgabe","kennung":"scan-1"}'
 ```
 
@@ -32,17 +32,17 @@ curl -X POST https://stb.example/api/v1/scan \
 
 ## Webhooks
 
-Standby meldet Ereignisse sofort an eine Adresse deiner Wahl. Jede Meldung ist signiert:
+RNTL meldet Ereignisse sofort an eine Adresse deiner Wahl. Jede Meldung ist signiert:
 
 ```js
 import { createHmac, timingSafeEqual } from "node:crypto";
 const soll = "sha256=" + createHmac("sha256", GEHEIMNIS).update(rohtext).digest("hex");
-const echt = timingSafeEqual(Buffer.from(soll), Buffer.from(req.headers["x-standby-signature"]));
+const echt = timingSafeEqual(Buffer.from(soll), Buffer.from(req.headers["x-rntl-signature"]));
 ```
 
 Ereignisse: `anfrage.neu`, `angebot.angenommen`, `projekt.status`, `geraet.neu`, `schaden.neu` und `fund.neu`.
 
-Schlägt die Zustellung fehl, versucht es Standby bis zu achtmal mit wachsendem Abstand.
+Schlägt die Zustellung fehl, versucht es RNTL bis zu achtmal mit wachsendem Abstand.
 
 ## Kalender
 

@@ -4,6 +4,7 @@ import opentype from "opentype.js";
 import QRCode from "qrcode";
 import sharp from "sharp";
 import { PDFDocument } from "pdf-lib";
+import { WORD } from "./brand";
 import { LABELS, type LabelSize, type LabelMode } from "./label-sizes";
 
 /* Alles liegt auf dem 300-dpi-Raster des Druckers: 1 mm = 11,811 Punkte. */
@@ -11,7 +12,7 @@ const DPMM = 300 / 25.4;
 type Font = ReturnType<typeof opentype.parse>;
 const fonts: Record<number, Font> = {};
 function font(w: 600 | 700): Font {
-  if (!fonts[w]) { const b = readFileSync(path.join(process.cwd(), "node_modules/@fontsource/barlow-semi-condensed/files", `barlow-semi-condensed-latin-${w}-normal.woff`)); fonts[w] = opentype.parse(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer); }
+  if (!fonts[w]) { const b = readFileSync(path.join(process.cwd(), "node_modules/@fontsource/space-grotesk/files", `space-grotesk-latin-${w}-normal.woff`)); fonts[w] = opentype.parse(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer); }
   return fonts[w];
 }
 function text(t: string, x: number, y: number, size: number, w: 600 | 700, max?: number, right = false) {
@@ -37,8 +38,8 @@ function bars(s: string, x: number, y: number, h: number, max: number, dots: num
   const m = code128(s), d = Math.max(1, Math.min(dots, Math.floor(max / (m.length + 20)))), off = x + Math.floor((max - m.length * d) / 2);
   return m.map((b, i) => (b ? `M${off + i * d} ${y}h${d}v${h}h-${d}z` : "")).join("");
 }
-const mark = (x: number, y: number, s: number, ink: string) =>
-  `<g transform="translate(${x} ${y}) scale(${s / 64})"><path d="M42 8.5H44.5A11 11 0 0 1 55.5 19.5V44.5A11 11 0 0 1 44.5 55.5H19.5A11 11 0 0 1 8.5 44.5V19.5A11 11 0 0 1 19.5 8.5H22" fill="none" stroke="${ink}" stroke-width="9"/><rect x="27.5" y="4" width="9" height="30" fill="${ink}"/></g>`;
+/** Wortmarke, einfarbig in der Farbe des Farbbands. „h“ ist die Höhe der Buchstaben. */
+const word = (x: number, y: number, h: number, ink: string) => `<g transform="translate(${x} ${y}) scale(${h / 160})" fill="${ink}"><path d="${WORD.path}"/><circle cx="${WORD.dot[0]}" cy="${WORD.dot[1]}" r="${WORD.dot[2]}"/></g>`;
 
 export type LabelData = { number: string; name: string; url: string };
 /** Zeichnet nur den bedruckten Bereich. „ink“ ist die Farbe des Farbbands, „bg“ die des Etiketts. */
@@ -47,7 +48,7 @@ function draw(size: LabelSize, mode: LabelMode, d: LabelData, ink: string, bg: s
   if (size === "40x20" || size === "50x30") {
     const big = size === "50x30", box = big ? 318 : 198, m = 18, tx = m + box + 22, w = LABELS[size].dots[0] - tx - 14, dark = LABELS[size].dark;
     const q = qr(d.url, m, m, big ? 10 : 6, box, "Q");
-    return `${dark ? `<rect x="${m}" y="${m}" width="${box}" height="${box}" fill="${ink}"/>` : ""}${p(q.path, dark ? bg : ink)}${p(text(d.number, tx, big ? 122 : 96, big ? 140 : 112, 700, w))}${p(text(d.name, tx + 1, big ? 184 : 144, big ? 54 : 42, 600, w))}${mark(tx - 2, big ? 276 : 176, big ? 52 : 40, ink)}${p(text("standby.", tx + (big ? 58 : 44), big ? 318 : 208, big ? 52 : 40, 600))}`;
+    return `${dark ? `<rect x="${m}" y="${m}" width="${box}" height="${box}" fill="${ink}"/>` : ""}${p(q.path, dark ? bg : ink)}${p(text(d.number, tx, big ? 122 : 96, big ? 140 : 112, 700, w))}${p(text(d.name, tx + 1, big ? 184 : 144, big ? 54 : 42, 600, w))}${word(tx, big ? 288 : 182, big ? 42 : 34, ink)}`;
   }
   if (size === "42x30") return mode === "qr"
     ? p(qr(d.url, 8, 14, 5, 149, "L").path + text(d.number, 166, 80, 72, 700, 176) + text(d.name, 167, 124, 42, 600, 174))
@@ -59,9 +60,9 @@ function draw(size: LabelSize, mode: LabelMode, d: LabelData, ink: string, bg: s
 /** Vorschau wie auf der Rolle, mit gestricheltem durchsichtigem Teil. */
 export function labelSvg(size: LabelSize, mode: LabelMode, d: LabelData): string {
   const L = LABELS[size], [w, H] = L.dots, h = L.printH;
-  const paper = L.dark ? `<rect width="${w}" height="${H}" rx="18" fill="#1b1b1c"/>` : h === H ? `<rect width="${w}" height="${H}" rx="18" fill="#fff"/>`
+  const paper = L.dark ? `<rect width="${w}" height="${H}" rx="18" fill="#0e0e10"/>` : h === H ? `<rect width="${w}" height="${H}" rx="18" fill="#fff"/>`
     : `<rect x="1.5" y="1.5" width="${w - 3}" height="${H - 3}" rx="16" fill="#ffffff" fill-opacity=".34" stroke="#8d8d8a" stroke-width="3" stroke-dasharray="12 8"/><path d="M16 0H${w - 16}A16 16 0 0 1 ${w} 16V${h}H0V16A16 16 0 0 1 16 0z" fill="#fff"/>`;
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${H}" width="${w}" height="${H}">${paper}${L.dark ? draw(size, mode, d, "#f3f3f1", "#1b1b1c") : draw(size, mode, d, "#141414", "#fff")}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${H}" width="${w}" height="${H}">${paper}${L.dark ? draw(size, mode, d, "#f4f2ee", "#0e0e10") : draw(size, mode, d, "#0e0e10", "#fff")}</svg>`;
 }
 /** Druckdatei: schwarze Punkte sind die Stellen, an denen Farbband aufgetragen wird. */
 export async function labelPng(size: LabelSize, mode: LabelMode, d: LabelData): Promise<Buffer> {
@@ -78,5 +79,5 @@ export async function labelsPdf(size: LabelSize, mode: LabelMode, all: LabelData
 export async function qrSvg(content: string) {
   const m = QRCode.create(content, { errorCorrectionLevel: "M" }).modules, n = m.size; let p = "";
   for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (m.get(r, c)) p += `M${c + 2} ${r + 2}h1v1h-1z`;
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n + 4} ${n + 4}" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="#fff"/><path d="${p}" fill="#141414"/></svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n + 4} ${n + 4}" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="#fff"/><path d="${p}" fill="#0e0e10"/></svg>`;
 }

@@ -19,5 +19,5 @@ export function Camera({ onCode, paused }: { onCode: (code: string) => void; pau
     })();
     return () => { live = false; stream?.getTracks().forEach((t) => t.stop()); };
   }, []);
-  return err ? <p className="note">{err} Du kannst die Nummer auch eintippen.</p> : <div className="relative rounded-2xl overflow-hidden bg-black" style={{ aspectRatio: "4 / 3" }}><video ref={v} muted playsInline className="w-full h-full object-cover" /><span aria-hidden className="absolute inset-[18%] rounded-2xl" style={{ boxShadow: "0 0 0 3px #f3f3f1, 0 0 0 999px rgb(0 0 0 / .35)" }} /></div>;
+  return err ? <p className="note">{err} Du kannst die Nummer auch eintippen.</p> : <div className="relative rounded-2xl overflow-hidden bg-black" style={{ aspectRatio: "4 / 3" }}><video ref={v} muted playsInline className="w-full h-full object-cover" /><span aria-hidden className="absolute inset-[18%] rounded-2xl" style={{ boxShadow: "0 0 0 3px #f4f2ee, 0 0 0 999px rgb(0 0 0 / .35)" }} /></div>;
 }

@@ -4,8 +4,8 @@ import type { ReactNode } from "react";
 import { ToastProvider } from "@/components/client";
 import "./globals.css";
 
-export const metadata: Metadata = { title: { default: "standby.", template: "%s | standby." }, description: "Rental Management für Medientechnik", manifest: "/manifest.webmanifest", icons: { icon: "/icon-standby.svg", apple: "/apple-touch-icon.png" }, robots: { index: false } };
-export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover", themeColor: "#1e1e1f" };
+export const metadata: Metadata = { title: { default: "RNTL", template: "%s | RNTL" }, description: "Rental Management für Medientechnik", manifest: "/manifest.webmanifest", icons: { icon: "/icon-rntl.svg", apple: "/apple-touch-icon.png" }, robots: { index: false } };
+export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover", themeColor: "#0e0e10" };
 
 export default async function Root({ children }: { children: ReactNode }) {
   const t = (await cookies()).get("thema")?.value, theme = t === "hell" || t === "auto" ? t : "dunkel";
