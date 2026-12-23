@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { ToastProvider } from "@/components/client";
 import "./globals.css";
 
-export const metadata: Metadata = { title: { default: "RNTL", template: "%s | RNTL" }, description: "Rental Management für Medientechnik", manifest: "/manifest.webmanifest", icons: { icon: "/icon-rntl.svg", apple: "/apple-touch-icon.png" }, robots: { index: false } };
+export const metadata: Metadata = { title: { default: "RNTL", template: "%s | RNTL" }, description: "Rental Management für Medientechnik", manifest: "/manifest.webmanifest", icons: { icon: "/icon-rntl.svg?v=2", apple: "/apple-touch-icon.png?v=2" }, robots: { index: false } };
 export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover", themeColor: "#0e0e10" };
 
 export default async function Root({ children }: { children: ReactNode }) {

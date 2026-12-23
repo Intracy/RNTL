@@ -1,7 +1,7 @@
 /* Hält Scan-Seiten und Programmdateien bereit, damit das Packen ohne Netz weitergeht. Beim Abmelden wird der Speicher geleert. */
-const PAGES = "rntl-seiten-1", FILES = "rntl-dateien-1";
+const PAGES = "rntl-seiten-1", FILES = "rntl-dateien-2";
 self.addEventListener("install", () => self.skipWaiting());
-self.addEventListener("activate", (e) => e.waitUntil(self.clients.claim()));
+self.addEventListener("activate", (e) => e.waitUntil(caches.keys().then((k) => Promise.all(k.filter((n) => n.startsWith("rntl-") && n !== PAGES && n !== FILES).map((n) => caches.delete(n)))).then(() => self.clients.claim())));
 self.addEventListener("message", (e) => { if (e.data === "leeren") e.waitUntil(caches.delete(PAGES)); });
 self.addEventListener("fetch", (e) => {
   const u = new URL(e.request.url);

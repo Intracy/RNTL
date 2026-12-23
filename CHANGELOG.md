@@ -1,5 +1,10 @@
 # Änderungen
 
+## 1.1.1 – 23. Dezember 2026
+
+- App-Zeichen ist jetzt das Symbol von LNDNR: das L mit dem Punkt, rot auf STANDBY und grün auf LIVE
+- Eigenes Zeichen für Android, damit das L dort nicht angeschnitten wird
+
 ## 1.1.0 – 23. Dezember 2026
 
 Aus Standby wird **RNTL**. STANDBY bleibt als Status.

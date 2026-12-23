@@ -3,9 +3,10 @@ import { useId, type ReactNode } from "react";
 import { LIVE, MARK, TALLY, WORD } from "@/lib/brand";
 import { catColor, STATUS_COLOR, type ItemState, type Status } from "@/lib/domain";
 
-/** Bildmarke: ein r aus Balken und Punkt. Der Punkt ist rot auf STANDBY und grün, wenn eine Produktion LIVE ist. */
+/** Bildmarke: das L von LNDNR mit Punkt. Der Punkt ist rot auf STANDBY und grün, wenn eine Produktion LIVE ist.
+ * Auf farbigem Grund steht das L schwarz mit hellem Punkt, wie im Brand Sheet. */
 export function Mark({ size = 32, live = false, ink = "currentColor", core }: { size?: number; live?: boolean; ink?: string; core?: string }) {
-  return <svg width={size} height={size} viewBox="0 -1 161 162" role="img" aria-label={live ? "RNTL, LIVE" : "RNTL"} style={{ flex: "none" }}><path d={MARK.path} fill={ink} /><circle cx={MARK.dot[0]} cy={MARK.dot[1]} r={MARK.dot[2]} fill={core ?? (live ? LIVE : TALLY)} /></svg>;
+  return <svg width={size} height={size} viewBox="0 -1 161 161" role="img" aria-label={live ? "RNTL, LIVE" : "RNTL"} style={{ flex: "none" }}><path d={MARK.path} fill={ink} /><circle cx={MARK.dot[0]} cy={MARK.dot[1]} r={MARK.dot[2]} fill={core ?? (live ? LIVE : TALLY)} /></svg>;
 }
 /** Wortmarke mit Punkt. „size“ ist die Höhe der Buchstaben. */
 export const Word = ({ size = 24, live = false, extra = "" }: { size?: number; live?: boolean; extra?: string }) => <span className="inline-flex items-baseline gap-3"><svg height={size} width={(size * WORD.w) / WORD.h} viewBox={`0 0 ${WORD.w} ${WORD.h}`} role="img" aria-label="RNTL" style={{ flex: "none" }}><path d={WORD.path} fill="currentColor" /><circle cx={WORD.dot[0]} cy={WORD.dot[1]} r={WORD.dot[2]} fill={live ? LIVE : TALLY} /></svg>{extra ? <span className="disp" style={{ fontSize: size, lineHeight: 1, fontWeight: 500 }}>{extra}</span> : null}</span>;
