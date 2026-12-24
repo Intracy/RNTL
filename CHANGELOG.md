@@ -1,5 +1,9 @@
 # Änderungen
 
+## 1.2.1 – 24. Dezember 2026
+
+- Behoben: Der erste Start konnte mit „image already exists“ abbrechen, weil App und Hintergrunddienst dasselbe Abbild gleichzeitig bauten
+
 ## 1.2.0 – 23. Dezember 2026
 
 - Etiketten: Für Geräte und Cases wählst du jetzt zwischen dem Logo von RNTL und dem von LNDNR. Die Auswahl merkt sich der Browser.

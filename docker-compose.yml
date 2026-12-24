@@ -1,7 +1,6 @@
 # RNTL Rental Management. Einstieg: ./setup.sh, danach docker compose up -d
 name: rntl
 x-app: &app
-  build: .
   image: rntl:local
   restart: unless-stopped
   env_file: .env
@@ -17,12 +16,15 @@ x-app: &app
 services:
   rntl:
     <<: *app
+    build: .
     depends_on: { db: { condition: service_healthy } }
     # Von außen nur über Caddy. Für den Betrieb hinter dem Proxy eines NAS: BIND=0.0.0.0
     ports: ["${BIND:-127.0.0.1}:${APP_PORT:-3000}:3000"]
 
   worker:
     <<: *app
+    # Nutzt das Abbild, das „rntl“ baut. Bauten beide, kämen sie sich in die Quere.
+    pull_policy: never
     command: ["node", "dist/worker.mjs"]
     depends_on: { rntl: { condition: service_healthy } }
     healthcheck: { disable: true }
